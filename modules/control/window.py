@@ -140,7 +140,8 @@ class ControlWindow(BarPanel):
             back.set_tooltip_text("Back to Control Center (Esc)")
             self.stack.add_named(Box(orientation="v", style_classes=("cc-page",), children=[back, pages[name]]), name)
         body = Box(style_classes=("popup", "cc"), children=[self.stack])
-        super().__init__(monitor, "control", body, radius=20)
+        super().__init__(monitor, "control", body, radius=20, hotkey="s")
+        self.slot: Gtk.Widget | None = None  # the bar's status cluster, set by the bar: Super+S drops the panel from it
         self.connect("show", lambda *_: self.sync_notifications())
         self.connect("hide", lambda *_: self.stack.set_visible_child_full("home", Gtk.StackTransitionType.NONE))  # reopen at home
         route.subscribe(self.update_route)

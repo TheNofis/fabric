@@ -172,7 +172,7 @@ def self_check() -> None:
         assert DisplayState(light, Path(directory) / "display.json").value == store.value  # reloaded from disk
         assert set_gamma.call_args.kwargs == {"contrast": 150, "gamma": 100, "warmth": 4000}
     assert {cls.action for cls in MODULES} - {None} == {  # the toggle-*.sh scripts and i3 call these by name
-        "toggle-music", "toggle-notifications", "toggle-launcher", "toggle-dayline", "toggle-messages", "toggle-voice", "lock", "show-volume-osd"}
+        "toggle-music", "toggle-notifications", "toggle-launcher", "toggle-dayline", "toggle-messages", "toggle-voice", "toggle-control", "lock", "show-volume-osd"}
     for cls in MODULES:
         cls.check()
     print("config self-check: ok")

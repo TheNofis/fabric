@@ -204,6 +204,7 @@ class Bar(MonitorWindow):
         cluster.connect("scroll-event", lambda _widget, event: run(
             "wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", "5%+" if scroll_up(event) else "5%-") or True)
         cluster.connect("button-press-event", lambda _widget, event: event.button == 2 and (toggle_mute() or True))
+        control.slot = cluster
         control.connect("show", lambda *_: flag(cluster, "open", True))
         control.connect("hide", lambda *_: flag(cluster, "open", False))
 

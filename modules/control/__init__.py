@@ -12,6 +12,7 @@ from modules.control.window import ControlWindow
 
 class Control(Module):
     name = "control"
+    action = "toggle-control"  # Super+S
 
     def build(self) -> list[ControlWindow]:
         shell, panels = self.shell, self.shell.modules
@@ -28,3 +29,8 @@ class Control(Module):
             )
             for index, monitor in enumerate(shell.monitors)
         ]
+
+    def activate(self) -> None:
+        window = self.windows[0]
+        if window.slot is not None:
+            window.toggle_at(window.slot)

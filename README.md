@@ -105,6 +105,7 @@ i3:
 exec --no-startup-id $HOME/.config/fabric/launch.sh
 bindsym $mod+d      exec --no-startup-id $HOME/.config/fabric/toggle-launcher.sh
 bindsym $mod+m      exec --no-startup-id $HOME/.config/fabric/toggle-music.sh
+bindsym $mod+s      exec --no-startup-id $HOME/.config/fabric/toggle-control.sh
 bindsym $mod+n      exec --no-startup-id $HOME/.config/fabric/toggle-notifications.sh
 bindsym $mod+c      exec --no-startup-id $HOME/.config/fabric/toggle-dayline.sh
 bindsym $mod+v      exec --no-startup-id $HOME/.config/fabric/toggle-voice.sh

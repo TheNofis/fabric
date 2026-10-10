@@ -228,8 +228,8 @@ class BarPanel(PopupWindow):
 
     instances: list[BarPanel] = []
 
-    def __init__(self, monitor: Monitor, name: str, child: Gtk.Widget, radius: int = 18):
-        super().__init__(monitor, dismissible=True, title=f"fabric-{name}-{monitor.name}", geometry="top-left", child=child)
+    def __init__(self, monitor: Monitor, name: str, child: Gtk.Widget, radius: int = 18, hotkey: str | None = None):
+        super().__init__(monitor, dismissible=True, hotkey=hotkey, title=f"fabric-{name}-{monitor.name}", geometry="top-left", child=child)
         BarPanel.instances.append(self)
         self.clip_to(radius, child)
 
