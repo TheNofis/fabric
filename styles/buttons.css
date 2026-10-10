@@ -11,7 +11,7 @@
   background-color: alpha(black, 0.25);  /* press darkens */
 }
 .bar-button { border-radius: 6px; padding: 0 6px; margin: 6px 0; }
-.tray-item { padding: 0 5px; }
+.tray-item { padding: 0 6px; }  /* 16px icon + 12 = the status cluster's 28px rhythm */
 
 /* Tray menus (dbusmenu): a solid panel, picom rounds the window (non-RGBA, so no glass);
    the hovered row is a neutral fill, like the launcher's selected row. */

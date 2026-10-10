@@ -1,0 +1,30 @@
+"""Control center from the bar's status cluster: network, Focus, Screen Mirroring, brightness, volume, notifications.
+It hosts the network, display and sound pages, each a drill-in from its module.
+
+    window.py  the panel and its page stack
+"""
+
+from __future__ import annotations
+
+from modules.base import Module
+from modules.control.window import ControlWindow
+
+
+class Control(Module):
+    name = "control"
+
+    def build(self) -> list[ControlWindow]:
+        shell, panels = self.shell, self.shell.modules
+        return [
+            ControlWindow(
+                monitor,
+                shell.network,
+                shell.audio,
+                panels["sound"].state,
+                shell.backlight,
+                shell.mirror,
+                {name: panels[name].pages[index] for name in ("network", "display", "sound")},
+                lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
+            )
+            for index, monitor in enumerate(shell.monitors)
+        ]

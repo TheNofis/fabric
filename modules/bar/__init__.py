@@ -1,4 +1,4 @@
-"""Status bar on every monitor; its slots open the calendar, sysmon, sound, network, Claude and display panels."""
+"""Status bar on every monitor; its slots open the calendar, sysmon, Claude and control center panels."""
 
 from __future__ import annotations
 
@@ -22,13 +22,11 @@ class Bar(Module):
                 shell.audio,
                 shell.network,
                 shell.keyboard,
+                shell.mirror,
                 panels["calendar"].windows[index],
                 panels["sysmon"].windows[index],
-                panels["sound"].windows[index],
-                panels["network"].windows[index],
                 panels["claude"].slot(index),
-                shell.backlight,
-                panels["display"].windows[index],
+                panels["control"].windows[index],
                 lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
             )
             for index, monitor in enumerate(shell.monitors)

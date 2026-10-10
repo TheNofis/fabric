@@ -1,4 +1,4 @@
-"""Display panel: brightness, contrast, gamma and warmth, with named presets. Dropped from the bar's brightness slot."""
+"""Display page of the control center: brightness, contrast, gamma and warmth, with named presets."""
 
 from __future__ import annotations
 
@@ -10,17 +10,15 @@ from fabric.widgets.entry import Entry
 
 from modules.display.logic import shown
 from services.display import LIMITS, NEUTRAL, DisplayState
-from services.monitors import Monitor
 from services.system import BacklightState
-from shared.ui import Confirm, Slider, big_value, button, check, header, icon_button, list_row, panel, row_list, slider
+from shared.ui import Confirm, Slider, big_value, button, check, header, icon_button, list_row, page_kwargs, row_list, slider
 from shared.widgets import brightness_icon, flag, text, wrapped
-from shared.window import BarPanel
 
 LABELS = {"brightness": "Brightness", "contrast": "Contrast", "gamma": "Gamma", "warmth": "Warmth"}
 
 
-class DisplayWindow(BarPanel):
-    def __init__(self, monitor: Monitor, state: DisplayState, backlight: BacklightState):
+class DisplayPage(Box):
+    def __init__(self, state: DisplayState, backlight: BacklightState):
         self.state = state
         self.backlight = backlight
         self.shown_presets: tuple[Any, ...] | None = None
@@ -48,15 +46,15 @@ class DisplayWindow(BarPanel):
         self.name_entry.connect("activate", lambda *_: self.store(self.name_entry.get_text()))
         self.name_entry.connect("changed", lambda *_: self.sync_save())
         # override-redirect popups never get X focus from i3; without it the entry ignores keys
-        self.name_entry.connect("button-press-event", lambda *_: self.take_focus() or False)
+        self.name_entry.connect("button-press-event", lambda *_: self.get_toplevel().take_focus() or False)
         self.save_button = button("Save", lambda *_: self.store(self.name_entry.get_text()), primary=True)
         for widget in (self.edited, self.reset_button, self.update_button, self.empty, self.rows["brightness"]):
             widget.set_no_show_all(True)
 
-        super().__init__(monitor, "display", panel(
+        super().__init__(**page_kwargs(), children=[
             Box(orientation="v", spacing=10, children=[
                 Box(orientation="v", children=[
-                    header("Display", self.reset_button),
+                    header("Current", self.reset_button),  # the page title above already says Display
                     Box(spacing=10, children=[self.heading, self.edited]),
                 ]),
                 *self.rows.values(),
@@ -67,7 +65,7 @@ class DisplayWindow(BarPanel):
                 self.empty,
                 Box(spacing=8, style_classes=("ui-field", "display-form"), children=[self.name_entry, self.save_button]),
             ]),
-        ))
+        ])
         self.sync_save()
         state.subscribe(lambda _value: self.render())
         backlight.subscribe(lambda _value: self.render())

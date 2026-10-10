@@ -9,6 +9,7 @@
 @import url("modules/sound/style.css");
 @import url("modules/display/style.css");
 @import url("modules/network/style.css");
+@import url("modules/control/style.css");
 @import url("modules/music/style.css");
 @import url("modules/volume_osd/style.css");
 @import url("modules/voice/style.css");

@@ -78,9 +78,11 @@ class MonitorWindow(X11Window):
                     region.union(cairo.RectangleInt(x + inset, y + row, width - 2 * inset, 1))
             window.shape_combine_region(region, 0, 0)
             window.get_display().flush()
-            # picom drops damage that races a shape change and keeps stale pixels; repaint once it caught up
-            GLib.timeout_add(50, lambda: self.queue_draw() or False)
             _copy_shape_to_frame(window.get_xid())
+            # picom drops damage that races a shape change and keeps stale pixels; repaint once it caught up.
+            # Copy again too: the copy above can land before the X server applied GDK's shape, leaving
+            # the frame (what picom draws) one shape behind and cutting off a grown panel.
+            GLib.timeout_add(50, lambda: _copy_shape_to_frame(window.get_xid()) or self.queue_draw() or False)
 
         for widget in watch:
             widget.connect("size-allocate", reshape)

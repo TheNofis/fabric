@@ -1,4 +1,4 @@
-"""Status bar: system stats, clock, workspaces, keyboard, network, brightness, volume, notifications."""
+"""Status bar: system stats, clock, workspaces, keyboard, tray and the control center's status cluster."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from gi.repository import Gdk, GLib, Gtk
 from services import mock
 from services.monitors import Monitor
 from services.state import JsonState, State
-from services.system import BacklightState, ClockState, KeyboardState, NetworkState, SystemState
+from services.system import ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
-from shared.ui import Glider, Slider, slider
-from shared.widgets import brightness_icon, flag, hover_reveal, island, run, scroll_up, slide, stat, text, toggle_mute, volume_icon, volume_text
+from shared.ui import Glider
+from shared.widgets import flag, hover_reveal, island, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
 from shared.window import BarPanel, MonitorWindow
 
 
@@ -72,7 +72,7 @@ class Tray(Box):
     an empty tray takes no room. Menus drop from the icon, like macOS menu extras."""
 
     def __init__(self):
-        super().__init__(spacing=2, style_classes=("tray",))
+        super().__init__(spacing=0, style_classes=("tray",))
         self.set_no_show_all(True)  # the bar's show_all() must not reveal passive items
         self.buttons: dict[str, Button] = {}
         if mock.ENABLED:
@@ -88,7 +88,8 @@ class Tray(Box):
 
     def add_item(self, key: str) -> None:
         item = self.watcher.items.get(key)
-        if item is None or key in self.buttons:
+        # an app that quit before Fabric got its proxy never sends the name-owner change: a dead, blank slot
+        if item is None or key in self.buttons or not item._proxy.get_name_owner():
             return
         image = Image()
         image.show()
@@ -142,24 +143,6 @@ class Tray(Box):
         return True
 
 
-def slider_stat(glyph: str, scale: Slider, on_scroll: Callable[[Gdk.EventScroll], Any],
-                on_press: Callable[[Box, Gdk.EventButton], bool], **kwargs: Any) -> tuple[EventBox, Box, Label, Label]:
-    """Slot with an icon and a percent whose slider slides out on hover (volume, brightness).
-    on_press gets the stat box, which panels align under. -> (slot, stat box, icon, percent)"""
-    icon, value = text(glyph, "icon"), text("0%", "value", "w-pct")
-    revealer = slide(scale, "left")
-    stat_box = Box(spacing=7, style_classes=("stat",), children=[revealer, icon, value])
-    slot = hover_reveal(
-        stat_box,
-        revealer,
-        events=("scroll", "button-press"),
-        on_scroll_event=lambda _widget, event: on_scroll(event) or True,
-        on_button_press_event=lambda _widget, event: on_press(stat_box, event),
-        **kwargs,
-    )
-    return slot, stat_box, icon, value
-
-
 class Bar(MonitorWindow):
     def __init__(
         self,
@@ -170,13 +153,11 @@ class Bar(MonitorWindow):
         audio: JsonState,
         network: NetworkState,
         keyboard: KeyboardState,
+        mirror: State,
         calendar: BarPanel,
         sysmon: BarPanel,
-        sound: BarPanel,
-        network_panel: BarPanel,
         claude: Gtk.Widget,  # the Claude module's own slot
-        backlight: BacklightState,
-        display: BarPanel,
+        control: BarPanel,
         notifications: Callable[[], Any],
     ):
         temp = text("0°", "value")
@@ -205,84 +186,40 @@ class Bar(MonitorWindow):
         layout = text("US", "value")
         caps = text("caps", "caps")
 
-        net_detail = text("", "muted")
-        net_revealer = slide(net_detail, "left")
+        # network, volume and Focus as three state glyphs; their values and sliders live in the control center
         net_icon = text("󰈂", "icon")
-        down = text("", "value", "w-speed")
-        up = text("", "value", "w-speed")
-        offline = text("offline", "value")
-        speeds = Box(
-            spacing=10,
-            children=[
-                Box(spacing=3, children=[text("↓", "arrow"), down]),
-                Box(spacing=3, children=[text("↑", "arrow"), up]),
-            ],
-        )
-        network_stat = Box(
-            spacing=7,
-            style_classes=("stat",),
-            children=[net_icon, net_revealer, offline, speeds],
-        )
-        network_widget = hover_reveal(
-            network_stat,
-            net_revealer,
-            events=("button-press",),
-            on_button_press_event=lambda _widget, event: network_panel.toggle_at(network_stat) or True if event.button == 1 else False,
-        )
-
-        # sliders stop at 100%; scroll and the i3 keys boost to 200%, shown as .warn
-        volume_scale = slider("vol-slider", size=(88, -1), on_change=lambda value: run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value}%"))
-
-        def scroll_volume(event: Gdk.EventScroll) -> None:
-            # same cap as ~/.config/i3/scripts/volume.sh (200%)
-            run("wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", "5%+" if scroll_up(event) else "5%-")
-
-        volume_widget, volume_stat, volume_icon_label, volume_label = slider_stat(
-            "󰕾",
-            volume_scale,
-            scroll_volume,
-            lambda stat_box, event: (
-                sound.toggle_at(stat_box) or True if event.button == 1
-                else toggle_mute() or True if event.button == 2
-                else run("pavucontrol") or True if event.button == 3 else False
-            ),
-            tooltip_text="Middle-click to mute",
-        )
-        brightness_scale = slider("vol-slider", max_value=101, size=(88, -1), on_change=backlight.set)
-        brightness_widget, _, brightness_icon_label, brightness_label = slider_stat(
-            "󰃠",
-            brightness_scale,
-            lambda event: backlight.set((backlight.value or 0) + (5 if scroll_up(event) else -5)),
-            lambda stat_box, event: display.toggle_at(stat_box) or True if event.button == 1 else False,
-        )
-
+        volume_icon_label = text("󰕾", "icon")
         bell_label = text("󰂚", "icon")
-        bell = Button(
-            child=bell_label,
-            style_classes=("bar-button",),
-            tooltip_text="Notifications",
-            on_clicked=lambda *_: notifications() and notifications().toggle_center(),
+        # Screen Mirroring shows only while the receiver is on: the desktop is discoverable on the network
+        mirror_icon = text("󰄘", "icon")
+        mirror_icon.set_no_show_all(True)
+        cluster = Button(
+            child=Box(spacing=10, children=[mirror_icon, net_icon, volume_icon_label, bell_label]),
+            style_classes=("bar-button", "cc-slot"),
+            tooltip_text="Control Center",
+            on_clicked=lambda button: control.toggle_at(button),
         )
+        cluster.add_events(Gdk.EventMask.SCROLL_MASK)
+        # same cap as ~/.config/i3/scripts/volume.sh (200%)
+        cluster.connect("scroll-event", lambda _widget, event: run(
+            "wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", "5%+" if scroll_up(event) else "5%-") or True)
+        cluster.connect("button-press-event", lambda _widget, event: event.button == 2 and (toggle_mute() or True))
+        control.connect("show", lambda *_: flag(cluster, "open", True))
+        control.connect("hide", lambda *_: flag(cluster, "open", False))
 
         def refresh_bell(*_: Any) -> bool:
             bell_label.set_text("󰂛" if getattr(notifications(), "dnd", False) else "󰂚")
             return False
 
         def attach_bell() -> bool:
-            # the hub is built after the bar; DnD only changes inside the center, so re-read on close
+            # the hub is built after the bar; DnD changes only in the center and the control center, so re-read on close
             center = getattr(notifications(), "center_window", None)
             if center is not None:
                 center.connect("hide", refresh_bell)
+            control.connect("hide", refresh_bell)
             return refresh_bell()
 
-        right = island(
-            Tray(),
-            stat("󰌌", layout, caps),
-            network_widget,
-            brightness_widget,
-            volume_widget,
-            bell,
-        )
+        right = island(Tray(), stat("󰌌", layout, caps), cluster)
 
         workspaces_view = WorkspacesView(monitor.name, workspaces)
         content = CenterBox(
@@ -310,31 +247,22 @@ class Bar(MonitorWindow):
             total.set_text(f"of {value['total'] / GIB:.0f}G")
 
         def update_audio(value: dict[str, Any]) -> None:
-            muted = bool(value.get("muted"))
-            volume = int(value.get("vol", 0))
+            muted, volume = bool(value.get("muted")), int(value.get("vol", 0))
             volume_icon_label.set_text(volume_icon(volume, muted))
-            volume_label.set_text(volume_text(volume, muted))
-            flag(volume_stat, "alert", muted)
-            flag(volume_stat, "warn", volume > 100 and not muted)
-            volume_scale.sync(volume)
+            flag(volume_icon_label, "alert", muted)
+            flag(volume_icon_label, "warn", volume > 100 and not muted)
 
         def update_network(value: dict[str, Any]) -> None:
             interface = str(value.get("iface", ""))
-            net_icon.set_text("󰈂" if not interface else "󰖩" if interface.startswith("w") else "󰈀")
-            net_detail.set_text(f"{value.get('ip', '')}  {interface}  ")
-            offline.set_visible(not interface)
-            speeds.set_visible(bool(interface))
-            down.set_text(str(value.get("down", "")))
-            up.set_text(str(value.get("up", "")))
-            flag(network_stat, "alert", not interface)
+            net_icon.set_text("󰖪" if not interface else "󰖩" if interface.startswith("w") else "󰈀")
+            flag(net_icon, "alert", not interface)
 
-        def update_brightness(value: int | None) -> None:
-            brightness_widget.set_visible(value is not None)
-            if value is None:
-                return
-            brightness_icon_label.set_text(brightness_icon(value))
-            brightness_label.set_text(f"{value}%")
-            brightness_scale.sync(value)
+        def update_mirror(value: dict[str, Any]) -> None:
+            state = value.get("state")
+            mirror_icon.set_visible(state != "off")
+            mirror_icon.set_text("󰄙" if state == "connected" else "󰞊" if state == "error" else "󰄘")
+            flag(mirror_icon, "live", state == "connected")
+            flag(mirror_icon, "warn", state == "error")
 
         def update_keyboard(value: dict[str, Any]) -> None:
             layout.set_text(str(value.get("layout", "us")).upper())
@@ -347,5 +275,5 @@ class Bar(MonitorWindow):
         audio.subscribe(update_audio)
         network.subscribe(update_network)
         keyboard.subscribe(update_keyboard)
-        backlight.subscribe(update_brightness)
+        mirror.subscribe(update_mirror)
         GLib.idle_add(attach_bell)

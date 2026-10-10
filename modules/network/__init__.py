@@ -1,14 +1,14 @@
-"""Network dropdown from the bar's network slot: Wi-Fi and wired links.
+"""Network page of the control center: Wi-Fi and wired links.
 
     logic.py   nmcli output to networks, profiles, links
-    window.py  the panel and its nmcli calls
+    window.py  the page and its nmcli calls
 """
 
 from __future__ import annotations
 
 from modules.base import Module
 from modules.network import logic
-from modules.network.window import NetworkWindow
+from modules.network.window import NetworkPage
 from services.state import JsonState
 from shared.constants import SCRIPTS
 
@@ -16,9 +16,10 @@ from shared.constants import SCRIPTS
 class Network(Module):
     name = "network"
 
-    def build(self) -> list[NetworkWindow]:
+    def build(self) -> list:
         state = JsonState(SCRIPTS / "network.sh", {}, autostart=False)
-        return [NetworkWindow(monitor, state, self.shell.network) for monitor in self.shell.monitors]
+        self.pages = [NetworkPage(state, self.shell.network) for _ in self.shell.monitors]  # hosted by the control center
+        return []
 
     @staticmethod
     def check() -> None:

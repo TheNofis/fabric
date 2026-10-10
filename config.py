@@ -22,6 +22,7 @@ from modules.bar import Bar
 from modules.base import Module
 from modules.calendar import Calendar
 from modules.claude import Claude
+from modules.control import Control
 from modules.dayline import Dayline
 from modules.display import Display
 from modules.launcher import Launcher
@@ -45,7 +46,7 @@ from shared.widgets import volume_icon
 # The desktop, built in this order: the bar after the panels it opens, Messages after
 # Notifications (it takes over their Reply). A new module is a folder and a line here.
 MODULES: list[type[Module]] = [
-    Calendar, Sysmon, Sound, Network, Claude, Display, Bar, Music, VolumeOsd,
+    Calendar, Sysmon, Sound, Network, Claude, Display, Control, Bar, Music, VolumeOsd,
     Notifications, Launcher, Dayline, Messages, Voice, Lock, Auth,
 ]
 
@@ -61,6 +62,7 @@ class Shell:
         self.network = NetworkState()
         self.backlight = BacklightState()
         self.voice_state = JsonState(SCRIPTS / "voice.py", {"state": "loading"}, autostart=False)
+        self.mirror = JsonState(SCRIPTS / "mirror.sh", {"state": "off"}, autostart=False)  # AirPlay receiver
         self.keyboard = KeyboardState()
         self.modules: dict[str, Module] = {}
         self.windows: list[Any] = []

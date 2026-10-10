@@ -1,4 +1,4 @@
-"""Sound panel: output and input volume and device, dropped from the bar's audio device slot."""
+"""Sound page of the control center: output and input volume and device."""
 
 from __future__ import annotations
 
@@ -8,11 +8,9 @@ from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 
 from modules.sound.logic import device_icon, devices
-from services.monitors import Monitor
 from services.state import JsonState
-from shared.ui import amount, big_value, check, header, list_row, panel, row_list, slider
+from shared.ui import amount, big_value, check, header, list_row, page_kwargs, row_list, slider
 from shared.widgets import flag, run
-from shared.window import BarPanel
 
 
 class Channel(Box):
@@ -75,8 +73,8 @@ class Channel(Box):
         )
 
 
-class SoundWindow(BarPanel):
-    def __init__(self, monitor: Monitor, state: JsonState):
+class SoundPage(Box):
+    def __init__(self, state: JsonState):
         self.output = Channel("Output", "sink")
         self.input = Channel("Input", "source")
         self.output.set_no_show_all(True)
@@ -84,13 +82,9 @@ class SoundWindow(BarPanel):
         settings = Button(
             label="Sound Settings…",
             style_classes=("sound-settings",),
-            on_clicked=lambda *_: (self.hide(), run("pavucontrol")),
+            on_clicked=lambda *_: (self.get_toplevel().hide(), run("pavucontrol")),
         )
-        super().__init__(
-            monitor,
-            "sound",
-            panel(self.output, self.input, settings),
-        )
+        super().__init__(**page_kwargs(), children=[self.output, self.input, settings])
         state.subscribe(self.update)
 
     def update(self, value: dict[str, Any]) -> None:

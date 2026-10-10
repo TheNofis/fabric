@@ -1,4 +1,4 @@
-"""Network panel: Wi-Fi networks and wired links, dropped from the bar's network slot."""
+"""Network page of the control center: Wi-Fi networks and wired links."""
 
 from __future__ import annotations
 
@@ -10,12 +10,10 @@ from fabric.widgets.button import Button
 from gi.repository import Gio, Gtk, Pango
 
 from modules.network.logic import links, networks, saved, signal_icon
-from services.monitors import Monitor
 from services.state import JsonState, State
 from services import mock
-from shared.ui import big_value, button, check, header, icon_button, list_row, panel, password_entry, password_field, row_list, switch
+from shared.ui import big_value, button, check, header, icon_button, list_row, page_kwargs, password_entry, password_field, row_list, switch
 from shared.widgets import flag, say, text
-from shared.window import BarPanel
 
 
 def nmcli(args: list[str], done: Callable[[bool, str], None]) -> None:
@@ -27,8 +25,8 @@ def nmcli(args: list[str], done: Callable[[bool, str], None]) -> None:
     process.communicate_utf8_async(None, None, lambda proc, result: done(proc.get_successful(), proc.communicate_utf8_finish(result)[2] or ""))
 
 
-class NetworkWindow(BarPanel):
-    def __init__(self, monitor: Monitor, state: JsonState, route: State):
+class NetworkPage(Box):
+    def __init__(self, state: JsonState, route: State):
         self.value: dict[str, Any] = {}
         self.route: dict[str, Any] = {}
         self.pending = ""  # SSID or device being connected
@@ -75,13 +73,10 @@ class NetworkWindow(BarPanel):
             widget.set_no_show_all(True)
             widget.hide()  # Fabric widgets start visible
 
-        super().__init__(
-            monitor,
-            "network",
-            panel(Box(orientation="v", spacing=2, children=[self.name, self.detail]), self.wifi, self.wired),
-        )
-        self.connect("show", lambda *_: state.start())
-        self.connect("hide", lambda *_: (state.stop(), setattr(self, "open", ""), self.ask("")))
+        super().__init__(**page_kwargs(), children=[Box(orientation="v", spacing=2, children=[self.name, self.detail]), self.wifi, self.wired])
+        # scan only while the page is on screen: mapped when the control center slides to it
+        self.connect("map", lambda *_: state.start())
+        self.connect("unmap", lambda *_: (state.stop(), setattr(self, "open", ""), self.ask("")))
         state.subscribe(self.update)
         route.subscribe(self.on_route)
 
@@ -206,7 +201,7 @@ class NetworkWindow(BarPanel):
         self.set_hint(hint or (f"Enter the password for {ssid}" if ssid else ""), bool(hint))
         self.update(self.value)
         if ssid:
-            self.take_focus()
+            self.get_toplevel().take_focus()
             self.entry.grab_focus()
 
     def set_hint(self, message: str, error: bool = False) -> None:

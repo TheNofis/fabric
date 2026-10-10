@@ -36,6 +36,8 @@ def json_for(script: str) -> object:
                 {"name": "mic", "description": "USB Microphone Mono", "mute": False, "volume": {"front": {"value_percent": "74%"}}, "properties": {"device.form_factor": "microphone"}},
             ],
         }
+    if name == "mirror.sh":
+        return {"state": "connected", "name": "studio", "device": "Mat's iPhone"}
     if name == "network.sh":
         return {"radio": "enabled", "wifi": "*:87:WPA2:Studio\n :64:WPA2:Home\n :42:WPA2:Guest", "known": "studio:Studio\nhome:Home", "devices": "wlan0:wifi:connected:Studio\nenp3s0:ethernet:unavailable:\n"}
     if name == "claude":

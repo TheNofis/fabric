@@ -20,7 +20,7 @@ assert mock.ENABLED, "Run with FABRIC_MOCK=1"
 with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system command")), patch(
     "gi.repository.Gio.Subprocess.new", side_effect=AssertionError("script or nmcli")
 ), patch("gi.repository.Gtk.Clipboard.get", side_effect=AssertionError("real clipboard")):
-    for script in ("audio.sh", "gpu.sh", "sound.sh", "network.sh", "voice.py"):
+    for script in ("audio.sh", "gpu.sh", "sound.sh", "network.sh", "voice.py", "mirror.sh"):
         stream = JsonState(Path(script), {})
         assert stream.value and stream.process is None
         stream.stop()

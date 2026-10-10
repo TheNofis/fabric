@@ -4,6 +4,7 @@ Styled in styles/ui.css (.ui-*); module styles may override per panel.
 
 Components:
     panel(*children)                     layout.py   panel root: vertical, spacing 20, .popup.ui-panel
+    page_kwargs()                        layout.py   the same layout for a Box subclass hosted in another panel, no glass
     header(title, end=None)              layout.py   section kicker, optional widget on the right (switch, detail)
     section(kicker, detail, value,       layout.py   stat section: header, big value with meta values on its
             meta, *rows)                             baseline, then meters and detail rows (sysmon, Claude)
@@ -45,13 +46,13 @@ from shared.ui.buttons import Confirm, button, icon_button, nav_button
 from shared.ui.controls import Slider, meter, slider, switch
 from shared.ui.labels import amount, big_value, check
 from shared.ui.inputs import HintEntry, password_entry, password_field
-from shared.ui.layout import detail_row, header, panel, section, stat_value
+from shared.ui.layout import detail_row, header, page_kwargs, panel, section, stat_value
 from shared.ui.month import DateHeading, MonthView
 from shared.ui.rows import lift_inner, list_row, row_list
 from shared.ui.segmented import Glider, Segmented
 
 __all__ = [
     "Confirm", "DateHeading", "Glider", "HintEntry", "MonthView", "Segmented", "Slider", "amount", "big_value", "button", "check",
-    "detail_row", "header", "icon_button", "lift_inner", "list_row", "meter", "nav_button", "panel", "password_entry", "password_field",
+    "detail_row", "header", "icon_button", "lift_inner", "list_row", "meter", "nav_button", "page_kwargs", "panel", "password_entry", "password_field",
     "row_list", "section", "slider", "stat_value", "switch",
 ]
