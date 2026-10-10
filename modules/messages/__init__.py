@@ -9,7 +9,6 @@ from __future__ import annotations
 from modules.base import Module
 from modules.messages import format
 from modules.messages.window import MessagesWindow
-from services.tether import Tether
 
 
 class Messages(Module):
@@ -17,8 +16,7 @@ class Messages(Module):
     action = "toggle-messages"
 
     def build(self) -> list[MessagesWindow]:
-        self.tether = Tether()
-        self.window = MessagesWindow(self.shell.monitors[0], self.tether)
+        self.window = MessagesWindow(self.shell.monitors[0], self.shell.tether)
         if notifications := self.shell.modules.get("notifications"):  # its Reply opens the conversation here
             notifications.hub.reply = lambda record: self.window.open_named(record.title)
         return [self.window]

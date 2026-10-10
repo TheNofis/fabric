@@ -38,6 +38,7 @@ from modules.volume_osd import VolumeOsd
 from services.launcher import as_url, parse_sites, calc, clipboard, commands, emoji, fuzzy, power, rank
 from services.monitors import Monitor, parse_monitors, read_monitors
 from services.state import JsonState, State, parse_json
+from services.tether import Tether
 from services.system import BacklightState, BatteryState, ClockState, KeyboardState, NetworkState, SystemState, battery, busy, cpu_model, default_interface, human_bytes
 from shared.constants import ROOT, SCRIPTS
 from shared.widgets import volume_icon
@@ -62,6 +63,7 @@ class Shell:
         self.network = NetworkState()
         self.backlight = BacklightState()
         self.battery = BatteryState()
+        self.tether = Tether()  # the iPhone: Messages, and the OSD on connect/disconnect
         self.voice_state = JsonState(SCRIPTS / "voice.py", {"state": "loading"}, autostart=False)
         self.mirror = JsonState(SCRIPTS / "mirror.sh", {"state": "off"}, autostart=False)  # AirPlay receiver
         self.keyboard = KeyboardState()

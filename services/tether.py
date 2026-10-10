@@ -88,16 +88,17 @@ def _message(item: dict[str, Any]) -> Message:
 
 
 class Tether(State):
-    """value: {"threads": [Thread], "online": bool (iPhone linked for messages), "daemon": bool, "loaded": bool}."""
+    """value: {"threads": [Thread], "online": bool (iPhone linked for messages), "phone": bool | None (the
+    Bluetooth link itself, None until tetherd answers), "daemon": bool, "loaded": bool}."""
 
     def __init__(self):
-        super().__init__({"threads": [], "online": False, "daemon": True, "loaded": False})
+        super().__init__({"threads": [], "online": False, "phone": None, "daemon": True, "loaded": False})
         self.contacts: list[tuple[str, str]] = []  # (name, "tel:...")
         self.changed: list[Callable[[], None]] = []  # message events: the open conversation reloads
         self.debounce = 0
         if mock.ENABLED:
             now = mock.NOW.timestamp()
-            self.emit({"threads": [Thread(*row[:3], row[3], now - row[4], *row[5:]) for row in _MOCK_THREADS], "online": True, "daemon": True, "loaded": True})
+            self.emit({"threads": [Thread(*row[:3], row[3], now - row[4], *row[5:]) for row in _MOCK_THREADS], "online": True, "phone": True, "daemon": True, "loaded": True})
             self.contacts = _MOCK_CONTACTS
             return
         threading.Thread(target=self._listen, daemon=True).start()
@@ -125,6 +126,13 @@ class Tether(State):
             else:
                 self._set(loaded=True, daemon=not isinstance(result, (FileNotFoundError, ConnectionRefusedError)))
         self._work(lambda: _request({"command": "bt_list_threads"}), done)
+
+    def connection(self) -> None:
+        """The link as it is now: the event stream only reports changes."""
+        def done(result: Any) -> None:
+            if isinstance(result, dict) and "classic_connected" in result:
+                self._on_event(result)
+        self._work(lambda: _request({"command": "bt_connection"}), done)
 
     def messages(self, thread: str, done: Callable[[list[Message] | None], None]) -> None:
         if mock.ENABLED:
@@ -175,20 +183,22 @@ class Tether(State):
                 with socket.socket(socket.AF_UNIX) as sock:
                     sock.connect(str(SOCKET))
                     sock.sendall(b'{"command":"subscribe"}\n')
-                    GLib.idle_add(lambda: self.refresh() or False)
+                    GLib.idle_add(lambda: (self.refresh(), self.connection()) and False)
                     for line in sock.makefile(encoding="utf-8", errors="replace"):
                         if line.startswith("{"):
                             event = json.loads(line)
                             GLib.idle_add(lambda event=event: self._on_event(event) or False)
             except (OSError, ValueError):
                 pass
-            GLib.idle_add(lambda: self._set(online=False, daemon=SOCKET.exists()) or False)
+            # phone None, not False: the link is unknown while tetherd is away, not dropped
+            GLib.idle_add(lambda: self._set(online=False, phone=None, daemon=SOCKET.exists()) or False)
             threading.Event().wait(5)
 
     def _on_event(self, event: dict[str, Any]) -> None:
         kind = event.get("command", "")
         if kind == "bt_connection_changed":
-            self._set(online=bool(event.get("classic_connected") and event.get("map_open")), daemon=True)
+            phone = bool(event.get("classic_connected"))
+            self._set(online=phone and bool(event.get("map_open")), phone=phone, daemon=True)
         elif kind.startswith("bt_message") or kind in ("bt_threads", "bt_send_result"):
             if self.debounce:
                 GLib.source_remove(self.debounce)

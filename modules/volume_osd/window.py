@@ -1,4 +1,4 @@
-"""OSD shown briefly on volume and brightness keys and keyboard layout switches."""
+"""OSD shown briefly on volume and brightness keys, keyboard layout switches, charger plugs and the iPhone connecting."""
 
 from __future__ import annotations
 
@@ -8,16 +8,16 @@ from fabric.widgets.box import Box
 from gi.repository import GLib
 
 from services.monitors import Monitor
-from services.system import BacklightState, KeyboardState
-from services.state import JsonState
+from services.system import BacklightState, BatteryState, KeyboardState
+from services.state import JsonState, State
 from shared.constants import CONTENT_GAP
 from shared.ui import Segmented, meter
-from shared.widgets import brightness_icon, flag, text, volume_icon, volume_text
+from shared.widgets import battery_icon, brightness_icon, flag, text, volume_icon, volume_text
 from shared.window import OverlayWindow
 
 
 class VolumeOSD(OverlayWindow):
-    def __init__(self, monitor: Monitor, audio: JsonState, keyboard: KeyboardState, backlight: BacklightState):
+    def __init__(self, monitor: Monitor, audio: JsonState, keyboard: KeyboardState, backlight: BacklightState, battery: BatteryState, tether: State):
         # an indicator only: the window never takes focus and closes after 1.5s
         self.icon = text("󰕾", "volume-osd-icon", "volume-osd-glyph")
         self.percent = text("0%", "volume-osd-percent")
@@ -28,10 +28,19 @@ class VolumeOSD(OverlayWindow):
         self.light_percent = text("0%", "volume-osd-percent")
         self.light_scale = meter("volume-osd-meter")
         self.brightness_row = Box(spacing=8, h_expand=True, children=[self.light_icon, self.light_scale, self.light_percent])
+        self.power_icon = text("󰂄", "volume-osd-icon", "volume-osd-glyph")
+        self.power_percent = text("0%", "volume-osd-percent")
+        self.power_scale = meter("volume-osd-meter")
+        self.power_row = Box(spacing=8, h_expand=True, children=[self.power_icon, self.power_scale, self.power_percent])
+        self.plugged = None
+        self.phone_icon = text("󰄜", "volume-osd-icon", "volume-osd-glyph")
+        self.phone_label = text("", "volume-osd-label", xalign=0)
+        self.phone_row = Box(spacing=8, h_expand=True, children=[self.phone_icon, self.phone_label])
+        self.phone = None
         self.layouts = Segmented(tuple(name.upper() for name in KeyboardState.LAYOUTS), "layout-osd-segments")
         self.layout_row = Box(h_expand=True, style_classes=("layout-osd-row",), children=[self.layouts])
         self.layout = None
-        body = Box(style_classes=("volume-osd",), children=[self.volume_row, self.brightness_row, self.layout_row])
+        body = Box(style_classes=("volume-osd",), children=[self.volume_row, self.brightness_row, self.power_row, self.phone_row, self.layout_row])
         super().__init__(
             monitor,
             title="fabric-volume-osd",
@@ -44,6 +53,8 @@ class VolumeOSD(OverlayWindow):
         audio.subscribe(self.update)
         keyboard.subscribe(self.update_layout)
         backlight.subscribe(self.update_brightness)
+        battery.subscribe(self.update_power)
+        tether.subscribe(self.update_phone)
 
     def update(self, value: dict[str, Any]) -> None:
         muted = bool(value.get("muted"))
@@ -60,6 +71,33 @@ class VolumeOSD(OverlayWindow):
         self.light_percent.set_text(f"{value}%")
         self.light_scale.set_fraction(value / 100)
 
+    def update_power(self, value: dict[str, Any] | None) -> None:
+        if value is None:  # no battery
+            return
+        plugged, pct = value["plugged"], value["pct"]
+        self.power_icon.set_label(battery_icon(pct, plugged))
+        self.power_icon.set_tooltip_text("Charger connected" if plugged else "On battery")
+        self.power_percent.set_text(f"{pct}%")
+        self.power_scale.set_fraction(pct / 100)
+        flag(self.power_scale, "warn", not plugged and 10 < pct <= 20)
+        flag(self.power_scale, "alert", not plugged and pct <= 10)
+        # like the layout: the first value is the startup state, only a plug or an unplug opens the OSD
+        if self.plugged is not None and plugged != self.plugged:
+            self.open_temporarily(self.power_row)
+        self.plugged = plugged
+
+    def update_phone(self, value: dict[str, Any]) -> None:
+        phone = value.get("phone")
+        if phone is None:  # tetherd away or not answered yet: no news, and the next answer is a baseline
+            self.phone = None
+            return
+        self.phone_icon.set_label("󰄜" if phone else "󰥐")
+        self.phone_label.set_text("iPhone connected" if phone else "iPhone disconnected")
+        flag(self.phone_label, "dim", not phone)
+        if self.phone is not None and phone != self.phone:
+            self.open_temporarily(self.phone_row)
+        self.phone = phone
+
     def update_layout(self, value: dict[str, Any]) -> None:
         layout = value.get("layout")
         self.layouts.select((layout or "").upper(), animate=self.layout is not None)  # the startup state just lands
@@ -74,10 +112,11 @@ class VolumeOSD(OverlayWindow):
         row = row or self.volume_row
         if self.timer:
             GLib.source_remove(self.timer)
-        self.show_all()
-        for other in (self.volume_row, self.brightness_row, self.layout_row):
-            if other is not row:
-                other.hide()
+        # only the asked row: show_all() first would size the window to every row side by side
+        for other in (self.volume_row, self.brightness_row, self.power_row, self.phone_row, self.layout_row):
+            other.show_all() if other is row else other.hide()
+        self.resize(1, 1)  # a GTK window never shrinks by itself: back down to this row (the size request keeps 230x58)
+        self.show()
         self.timer = GLib.timeout_add(1500, self.close_timer)
 
     def close_timer(self) -> bool:

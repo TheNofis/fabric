@@ -1,4 +1,4 @@
-"""On-screen display for volume, brightness and keyboard layout changes.
+"""On-screen display for volume, brightness, keyboard layout, charger and iPhone link changes.
 The `brightness` action (i3's brightness keys) steps the backlight by 5% and shows it."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ class VolumeOsd(Module):
 
     def build(self) -> list[VolumeOSD]:
         Application.action("brightness")(self.brightness)
-        return [VolumeOSD(self.shell.monitors[0], self.shell.audio, self.shell.keyboard, self.shell.backlight)]
+        return [VolumeOSD(self.shell.monitors[0], self.shell.audio, self.shell.keyboard, self.shell.backlight, self.shell.battery, self.shell.tether)]
 
     def activate(self) -> None:
         self.windows[0].open_temporarily()

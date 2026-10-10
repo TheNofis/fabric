@@ -9,6 +9,8 @@
 .volume-osd-icon { min-width: 28px; min-height: 28px; padding: 0; border-radius: 999px; background-color: transparent; }
 .volume-osd-glyph { color: @fg; font-size: 18px; }
 .volume-osd-percent { min-width: 34px; color: @fg; font-size: 12px; font-weight: 600; }
+.volume-osd-label { color: @fg; font-size: 13px; font-weight: 600; }
+.volume-osd-label.dim { color: @muted; }
 .volume-osd-meter.dim progress { background-color: alpha(@fg, 0.30); }
 /* Layouts: the kit's Segmented straight on the OSD glass, thumb inset 6px inside the 1px border
    and concentric with it (22 - 7 = 15). Caps Lock tints the picked layout cyan, like the bar's caps pill. */
