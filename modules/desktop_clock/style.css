@@ -1,0 +1,8 @@
+/* Big wallpaper clock: plain white text, no glass (it sits on the wallpaper, not over windows). */
+.desktop-clock-time, .desktop-clock-date {
+  font-family: "JetBrainsMono Nerd Font Mono";
+  font-weight: 600;
+  color: white;
+}
+.desktop-clock-time { font-size: 160px; }
+.desktop-clock-date { font-size: 40px; margin-top: 160px; }  /* the blank line conky had between them */

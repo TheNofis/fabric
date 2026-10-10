@@ -1,0 +1,41 @@
+"""Clock on the wallpaper, one per monitor, centred and below every window (replaces conky)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fabric.widgets.box import Box
+from gi.repository import GLib
+
+from modules.base import Module
+from services.monitors import Monitor
+from shared.widgets import text
+from shared.window import MonitorWindow
+
+
+class DesktopClock(Module):
+    name = "desktop_clock"
+
+    def build(self) -> list[ClockWindow]:
+        windows = [ClockWindow(monitor) for monitor in self.shell.monitors]
+        tick = lambda: [window.update() for window in windows] and True
+        tick()
+        GLib.timeout_add(1000, tick)  # seconds shown, so not the shell's per-minute clock
+        return windows
+
+
+class ClockWindow(MonitorWindow):
+    def __init__(self, monitor: Monitor):
+        self.time = text("", "desktop-clock-time")
+        self.date = text("", "desktop-clock-date")
+        # override-redirect so i3 doesn't tile it; lowered on map so windows stay above; clicks reach the root
+        super().__init__(monitor, title=f"fabric-desktop-clock-{monitor.name}", type="popup", type_hint="desktop",
+                         layer="bottom", focusable=False, pass_through=True, geometry="top-left",
+                         size=(monitor.width, monitor.height),  # Fabric's X11 geometry has no "center": fill and centre the box
+                         child=Box(orientation="v", h_align="center", v_align="center", children=[self.time, self.date]))
+        self.connect("map-event", lambda *_: self.get_window().lower())
+
+    def update(self) -> None:
+        now = datetime.now()
+        self.time.set_label(now.strftime("%H:%M:%S"))
+        self.date.set_label(now.strftime("%A %-d %B"))

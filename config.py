@@ -24,6 +24,7 @@ from modules.calendar import Calendar
 from modules.claude import Claude
 from modules.control import Control
 from modules.dayline import Dayline
+from modules.desktop_clock import DesktopClock
 from modules.display import Display
 from modules.launcher import Launcher
 from modules.lock import Lock
@@ -47,7 +48,7 @@ from shared.widgets import volume_icon
 # The desktop, built in this order: the bar after the panels it opens, Messages after
 # Notifications (it takes over their Reply). A new module is a folder and a line here.
 MODULES: list[type[Module]] = [
-    Calendar, Sysmon, Sound, Network, Claude, Display, Control, Bar, Music, VolumeOsd,
+    DesktopClock, Calendar, Sysmon, Sound, Network, Claude, Display, Control, Bar, Music, VolumeOsd,
     Notifications, Launcher, Dayline, Messages, Voice, Lock, Auth,
 ]
 
