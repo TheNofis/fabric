@@ -38,7 +38,7 @@ from modules.volume_osd import VolumeOsd
 from services.launcher import as_url, parse_sites, calc, clipboard, commands, emoji, fuzzy, power, rank
 from services.monitors import Monitor, parse_monitors, read_monitors
 from services.state import JsonState, State, parse_json
-from services.system import BacklightState, ClockState, KeyboardState, NetworkState, SystemState, busy, cpu_model, default_interface, human_bytes
+from services.system import BacklightState, BatteryState, ClockState, KeyboardState, NetworkState, SystemState, battery, busy, cpu_model, default_interface, human_bytes
 from shared.constants import ROOT, SCRIPTS
 from shared.widgets import volume_icon
 
@@ -61,6 +61,7 @@ class Shell:
         self.audio = JsonState(SCRIPTS / "audio.sh", {"vol": 0, "muted": False})
         self.network = NetworkState()
         self.backlight = BacklightState()
+        self.battery = BatteryState()
         self.voice_state = JsonState(SCRIPTS / "voice.py", {"state": "loading"}, autostart=False)
         self.mirror = JsonState(SCRIPTS / "mirror.sh", {"state": "off"}, autostart=False)  # AirPlay receiver
         self.keyboard = KeyboardState()
@@ -89,6 +90,9 @@ def self_check() -> None:
     )
     assert default_interface(routes) == "eth0"
     assert default_interface(routes.splitlines()[0]) == ""
+    assert battery({"capacity": "40", "status": "Discharging", "charge_now": "1000000", "charge_full": "2000000", "current_now": "500000"}) == {"pct": 40, "status": "Discharging", "eta": 120}
+    assert battery({"capacity": "90", "status": "Charging", "energy_now": "45", "energy_full": "50", "power_now": "-10"})["eta"] == 30
+    assert battery({"capacity": "100", "status": "Full", "charge_now": "1", "charge_full": "1", "current_now": "0"})["eta"] is None
     assert busy((200, 50), (100, 25)) == 75.0 and busy((100, 25), (100, 25)) == 0.0
     assert cpu_model("processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-7300HQ CPU @ 2.50GHz\n") == "Intel Core i5-7300HQ"
     assert cpu_model("model name\t: AMD Ryzen 7 5800X 8-Core Processor\n") == "AMD Ryzen 7 5800X 8-Core" and cpu_model("") == ""

@@ -114,6 +114,10 @@ def brightness_icon(brightness: int) -> str:
     return "󰃞" if brightness < 34 else "󰃟" if brightness < 67 else "󰃠"
 
 
+def battery_icon(percent: int, charging: bool) -> str:
+    return "󰂄" if charging else ("󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹")[min(max(percent, 0) // 10, 10)]
+
+
 def volume_text(volume: int, muted: bool) -> str:
     return "off" if muted else f"{volume}%"
 

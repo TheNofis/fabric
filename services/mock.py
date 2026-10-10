@@ -51,5 +51,9 @@ def system() -> dict[str, object]:
     return {"cpu": 37.0, "cores": [31.0, 44.0, 28.0, 46.0, 35.0, 39.0, 33.0, 41.0], "used": 10.2 * 1073741824, "total": 16 * 1073741824, "swap_used": 0.4 * 1073741824, "swap_total": 4 * 1073741824, "temp": 57.0, "freq": 3.8, "load": 1.42, "disk_used": 228 * 1073741824, "disk_total": 512 * 1073741824, "disk_temp": 42.0}
 
 
+def battery() -> dict[str, object]:
+    return {"pct": 82, "status": "Discharging", "eta": 194, "plugged": False}
+
+
 def network() -> dict[str, str]:
     return {"iface": "wlan0", "ip": "192.168.1.42", "down": "1.2M", "up": "240K"}

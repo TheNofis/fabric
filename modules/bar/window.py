@@ -16,10 +16,10 @@ from gi.repository import Gdk, GLib, Gtk
 from services import mock
 from services.monitors import Monitor
 from services.state import JsonState, State
-from services.system import ClockState, KeyboardState, NetworkState, SystemState
+from services.system import BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
 from shared.ui import Glider
-from shared.widgets import flag, hover_reveal, island, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
+from shared.widgets import battery_icon, flag, hover_reveal, island, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
 from shared.window import BarPanel, MonitorWindow
 
 
@@ -153,6 +153,7 @@ class Bar(MonitorWindow):
         audio: JsonState,
         network: NetworkState,
         keyboard: KeyboardState,
+        battery: BatteryState,
         mirror: State,
         calendar: BarPanel,
         sysmon: BarPanel,
@@ -220,7 +221,13 @@ class Bar(MonitorWindow):
             control.connect("hide", refresh_bell)
             return refresh_bell()
 
-        right = island(Tray(), stat("󰌌", layout, caps), cluster)
+        # beside the control center, like the menu bar's battery; red/orange only while it runs low
+        battery_label = text("", "value")
+        battery_stat = stat("󰁹", battery_label)
+        battery_stat.set_no_show_all(True)  # desktops have no battery
+        battery_glyph = battery_stat.children[0]
+
+        right = island(Tray(), stat("󰌌", layout, caps), battery_stat, cluster)
 
         workspaces_view = WorkspacesView(monitor.name, workspaces)
         content = CenterBox(
@@ -265,6 +272,26 @@ class Bar(MonitorWindow):
             flag(mirror_icon, "live", state == "connected")
             flag(mirror_icon, "warn", state == "error")
 
+        def update_battery(value: dict[str, Any] | None) -> None:
+            battery_stat.set_visible(value is not None)
+            if value is None:
+                return
+            pct, status, eta = value["pct"], value["status"], value["eta"]
+            charging = status == "Charging"
+            battery_glyph.set_text(battery_icon(pct, charging))
+            battery_label.set_text(f"{pct}%")
+            draining = status == "Discharging"
+            flag(battery_stat, "alert", draining and pct <= 10)
+            flag(battery_stat, "warn", draining and 10 < pct <= 20)
+            left = f"{eta // 60}:{eta % 60:02d}" if eta is not None else ""
+            battery_stat.set_tooltip_text(
+                f"{left} remaining" if draining and left
+                else f"Charging · full in {left}" if charging and left
+                else "Charging" if charging
+                else "Fully charged" if status == "Full"
+                else "Plugged in, not charging" if status == "Not charging" else "Battery"
+            )
+
         def update_keyboard(value: dict[str, Any]) -> None:
             layout.set_text(str(value.get("layout", "us")).upper())
             caps.set_visible(bool(value.get("caps")))
@@ -276,5 +303,6 @@ class Bar(MonitorWindow):
         audio.subscribe(update_audio)
         network.subscribe(update_network)
         keyboard.subscribe(update_keyboard)
+        battery.subscribe(update_battery)
         mirror.subscribe(update_mirror)
         GLib.idle_add(attach_bell)

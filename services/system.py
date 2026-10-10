@@ -1,4 +1,4 @@
-"""In-process polling sources: clock, CPU/RAM/temperature, network, backlight, keyboard."""
+"""In-process polling sources: clock, CPU/RAM/temperature, network, backlight, battery, keyboard."""
 
 from __future__ import annotations
 
@@ -13,7 +13,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from gi.repository import GLib
+import gi
+
+gi.require_version("GUdev", "1.0")
+from gi.repository import GLib, GUdev
 
 from services.state import PollingState, State
 from services import mock
@@ -251,6 +254,57 @@ class XkbStateRec(ctypes.Structure):
         ("compat_lookup_mods", ctypes.c_ubyte),
         ("ptr_buttons", ctypes.c_ushort),
     ]
+
+
+def battery(values: dict[str, str]) -> dict[str, Any]:
+    """A power_supply battery's sysfs files -> percent, status and minutes to empty/full (None when
+    the rate is unknown). Drivers report charge_*/current_now (µAh, µA) or energy_*/power_now (µWh, µW)."""
+    kind = "charge" if "charge_now" in values else "energy"
+    now, full = int(values.get(f"{kind}_now", 0)), int(values.get(f"{kind}_full", 0))
+    rate = abs(int(values.get("current_now" if kind == "charge" else "power_now", 0)))
+    status = values.get("status", "Unknown")
+    left = full - now if status == "Charging" else now
+    eta = round(left * 60 / rate) if rate and status in ("Charging", "Discharging") else None
+    return {"pct": int(values.get("capacity", 0)), "status": status, "eta": eta}
+
+
+class BatteryState(PollingState):
+    """The laptop battery and the charger, None without a battery (desktops).
+
+    The kernel announces plugging, unplugging and status changes as power_supply uevents: GUdev
+    hears them on its netlink socket and the state re-reads at once. Not every battery announces
+    each percent, so a slow read catches the charge level in between.
+    """
+
+    interval = 30
+    FILES = ("capacity", "status", "charge_now", "charge_full", "current_now", "energy_now", "energy_full", "power_now")
+
+    def __init__(self):
+        supplies = {path: (path / "type").read_text().strip() for path in Path("/sys/class/power_supply").glob("*")}
+        self.device = next((path for path, kind in supplies.items() if kind == "Battery"), None)
+        self.mains = next((path for path, kind in supplies.items() if kind == "Mains"), None)
+        super().__init__()
+        if self.device and not mock.ENABLED:
+            self.udev = GUdev.Client(subsystems=["power_supply"])  # kept: the socket lives as long as the client
+            self.udev.connect("uevent", lambda *_: self.tick())
+
+    def read(self) -> dict[str, Any] | None:
+        if mock.ENABLED:
+            return mock.battery()
+        if not self.device:
+            return None
+        values = {}
+        for name in self.FILES:
+            try:
+                values[name] = (self.device / name).read_text().strip()
+            except OSError:
+                pass  # each driver has only one of the charge/energy families
+        value = battery(values)
+        try:
+            value["plugged"] = (self.mains / "online").read_text().strip() == "1"
+        except (OSError, TypeError):  # no charger device: the battery's own status tells
+            value["plugged"] = value["status"] != "Discharging"
+        return value
 
 
 class KeyboardState(State):

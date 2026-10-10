@@ -22,6 +22,7 @@ class Bar(Module):
                 shell.audio,
                 shell.network,
                 shell.keyboard,
+                shell.battery,
                 shell.mirror,
                 panels["calendar"].windows[index],
                 panels["sysmon"].windows[index],
