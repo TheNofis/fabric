@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from modules.base import Module
+from modules.notifications import hub
 from modules.notifications.hub import NotificationHub
 from services import mock
 
@@ -20,10 +21,14 @@ class Notifications(Module):
 
     def build(self) -> list[Any]:
         modules = self.shell.modules  # the lock is built after this
-        self.hub = NotificationHub(self.shell.monitors[0], self.shell.clock, lambda: "lock" in modules and modules["lock"].locked)
+        self.hub = NotificationHub(self.shell.monitors[0], lambda: "lock" in modules and modules["lock"].locked)
         if mock.ENABLED:
             self.hub.seed_mock()
         return [self.hub.popup_window, self.hub.center_window]
 
     def activate(self) -> None:
         self.hub.toggle_center()
+
+    @staticmethod
+    def check() -> None:
+        hub.check()

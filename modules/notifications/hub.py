@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import date, datetime
+from itertools import groupby
 from typing import Callable
 from types import SimpleNamespace
 
@@ -19,22 +20,39 @@ from modules.notifications.card import NotificationCard
 from modules.notifications.record import NotificationRecord, from_notification
 from services.monitors import Monitor
 from services import mock
-from services.system import ClockState
 from services.tether import code_in
 from shared.constants import CONTENT_GAP, DND_FILE, POPUP_TOP
 from shared.ui import Confirm
-from shared.widgets import copy_text, flag, slide, text
+from shared.widgets import copy_text, flag, line, slide, text
 from shared.window import OverlayWindow, PopupWindow
 
 MAX_POPUPS = 4
 
 
+def day_heading(day: date, today: date) -> str:
+    days = (today - day).days
+    return "Today" if days <= 0 else "Yesterday" if days == 1 else f"{day:%A}" if days < 7 else f"{day.day} {day:%B}"
+
+
+def groups(records: list[NotificationRecord]) -> list[tuple[date, list[list[NotificationRecord]]]]:
+    """Newest-first records -> per day, one stack per sender (app and title: a chat's title is the person),
+    each stack where its newest card falls."""
+    days = []
+    for day, of_day in groupby(records, key=lambda record: datetime.fromtimestamp(record.time).date()):
+        stacks: dict[tuple[str, str], list[NotificationRecord]] = {}
+        for record in of_day:
+            stacks.setdefault((record.app, record.title), []).append(record)
+        days.append((day, list(stacks.values())))
+    return days
+
+
 class NotificationHub:
-    def __init__(self, monitor: Monitor, clock: ClockState, locked: Callable[[], bool]):
+    def __init__(self, monitor: Monitor, locked: Callable[[], bool]):
         self.locked = locked
         self.reply: Callable[[NotificationRecord], bool] | None = None  # set by Messages: tether's Reply opens it
         self.records: list[NotificationRecord] = []
-        self.history_widgets: dict[int, NotificationCard] = {}
+        self.history_widgets: dict[int, NotificationCard] = {}  # cards outlive render(), which only regroups them
+        self.expanded: set[tuple[str, str]] = set()  # stacks opened with "N more"
         self.popup_widgets: dict[int, NotificationCard] = {}
         self.timers: dict[int, int] = {}
         self.deadlines: dict[int, tuple[float, float]] = {}  # id -> (monotonic end, timeout s)
@@ -68,9 +86,8 @@ class NotificationHub:
         for button in (self.dnd_button, self.clear_button):
             button.set_can_focus(False)  # pointer-only; otherwise opening the center rings the first one
             button.set_valign(Gtk.Align.CENTER)  # 36px pills, not stretched to the clock's height
-        time_label = text("", "notification-center-time", xalign=0)
-        date_label = text("", "notification-center-date", xalign=0)
-        clock.subscribe(lambda now: (time_label.set_text(now.strftime("%H:%M")), date_label.set_text(now.strftime("%a %d %b"))))
+        # the bar already shows the clock: the head names the panel and how much is in it
+        self.count_label = text("", "notification-center-date", xalign=0)
         center_body = Box(
             orientation="v",
             spacing=8,
@@ -80,7 +97,7 @@ class NotificationHub:
                     spacing=10,
                     style_classes=("notification-center-head",),
                     children=[
-                        Box(orientation="v", h_expand=True, children=[time_label, date_label]),
+                        Box(orientation="v", h_expand=True, v_align="center", children=[text("Notifications", "notification-center-time", xalign=0), self.count_label]),
                         self.dnd_button,
                         self.clear_button,
                     ],
@@ -116,6 +133,7 @@ class NotificationHub:
         self.popup_window.clip_to(18, self.popups, parts=lambda: self.popups.children)
         self.center_window.clip_to(24, center_body)
         self.center_window.connect("hide", lambda *_: self.clear_confirm.arm(False))
+        self.center_window.connect("show", lambda *_: self.render())  # "Today" and "Yesterday" move at midnight
         self.service = SimpleNamespace(notifications={}) if mock.ENABLED else Notifications(on_notification_added=self.add)
         # closed by the app (CloseNotification) or by us: drop the popup, keep history
         if not mock.ENABLED:
@@ -128,15 +146,46 @@ class NotificationHub:
         card.body.connect("activate-link", lambda *_: self.center_window.hide() or False)
         return card
 
-    def add_history(self, record: NotificationRecord) -> None:
+    def add_history(self, record: NotificationRecord, render: bool = True) -> None:
         self.records.insert(0, record)
-        card = self.card(record, True)
-        self.history.pack_start(card, False, False, 0)
-        self.history.reorder_child(card, 0)
-        self.history_widgets[record.id] = card
-        card.show_all()
-        self.empty.set_visible(False)
-        self.clear_button.set_sensitive(True)
+        self.history_widgets[record.id] = self.card(record, True)
+        if render:
+            self.render()
+
+    def render(self) -> None:
+        """Day headings, then a stack per sender: its newest card and "N more" for the rest."""
+        for card in self.history_widgets.values():
+            if parent := card.get_parent():
+                parent.remove(card)
+        for child in self.history.get_children():
+            if child is not self.empty:
+                child.destroy()
+        today = datetime.now().date()
+        for day, stacks in groups(self.records):
+            self.history.pack_start(text(day_heading(day, today), "notification-day", xalign=0), False, False, 0)
+            for stack in stacks:
+                self.history.pack_start(self.stack(stack), False, False, 0)
+        self.history.show_all()
+        self.empty.set_visible(not self.records)
+        self.clear_button.set_sensitive(bool(self.records))
+        senders = len({record.app for record in self.records})
+        self.count_label.set_text(f"{len(self.records)} from {senders} app{'s' if senders > 1 else ''}" if self.records else "")
+
+    def stack(self, records: list[NotificationRecord]) -> Box:
+        key = (records[0].app, records[0].title)
+        opened = key in self.expanded
+        shown = records if opened else records[:1]
+        box = Box(orientation="v", spacing=6, children=[self.history_widgets[record.id] for record in shown])
+        if len(records) > 1:
+            def toggle(*_: object) -> None:
+                self.expanded.symmetric_difference_update({key})
+                self.render()
+
+            # ellipsized: a long sender name must not widen the center
+            more = line("Show less" if opened else f"{len(records) - 1} more from {records[0].title or 'this app'}", chars=40)
+            more.set_hexpand(False)
+            box.add(Button(child=more, style_classes=("notification-more",), h_align="start", on_clicked=toggle))
+        return box
 
     def save(self) -> None:
         # coalesce bursts (clear all, a spammy sender) into one write
@@ -150,7 +199,8 @@ class NotificationHub:
 
     def restore(self) -> None:
         for record in history.load():
-            self.add_history(record)
+            self.add_history(record, render=False)
+        self.render()
 
     def add(self, service: Notifications, notification_id: int) -> None:
         notification = service.get_notification_from_id(notification_id)
@@ -241,10 +291,8 @@ class NotificationHub:
     def remove_record(self, notification_id: int) -> None:
         self.records = [record for record in self.records if record.id != notification_id]
         if widget := self.history_widgets.pop(notification_id, None):
-            self.history.remove(widget)
             widget.destroy()
-        self.empty.set_visible(not self.records)
-        self.clear_button.set_sensitive(bool(self.records))
+        self.render()
         self.remove_popup(notification_id)
         self.save()
 
@@ -313,3 +361,11 @@ class NotificationHub:
 
     def toggle_center(self) -> None:
         self.center_window.toggle()
+
+
+def check() -> None:
+    noon, yesterday = datetime(2026, 10, 11, 12).timestamp(), datetime(2026, 10, 10, 12).timestamp()
+    records = [NotificationRecord(i, "vesktop", title, "", 0, "", at) for i, title, at in ((1, "A", noon), (2, "B", noon), (3, "A", noon), (4, "A", yesterday))]
+    assert [(day.day, [[r.id for r in stack] for stack in stacks]) for day, stacks in groups(records)] == [(11, [[1, 3], [2]]), (10, [[4]])]
+    assert [day_heading(date(2026, 10, d), date(2026, 10, 11)) for d in (11, 10, 7, 1)] == ["Today", "Yesterday", "Wednesday", "1 October"]
+    print("notifications groups: ok")

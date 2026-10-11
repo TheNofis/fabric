@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from functools import lru_cache
 from typing import Callable
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.eventbox import EventBox
 import cairo
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from modules.notifications.record import NotificationRecord
 from shared.ui import meter
@@ -29,6 +30,23 @@ def rounded(pixbuf: GdkPixbuf.Pixbuf, radius: float = 10) -> Gtk.Image:
     Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
     cr.paint()
     return Gtk.Image.new_from_surface(surface)
+
+
+HIDDEN_APPS = {"", "notify-send"}  # a sender that names nothing anyone would recognise
+
+
+@lru_cache(maxsize=None)
+def app_name(app: str) -> str:
+    """The sender as people know it: its .desktop Name ("vesktop" -> "Vesktop"), "" for notify-send."""
+    if app.lower() in HIDDEN_APPS:
+        return ""
+    for desktop_id in (f"{app}.desktop", f"{app.lower()}.desktop"):
+        try:
+            if info := Gio.DesktopAppInfo.new(desktop_id):
+                return info.get_name()
+        except TypeError:  # PyGObject raises on a NULL constructor result
+            pass
+    return app[:1].upper() + app[1:]
 
 
 LINK = re.compile(r"</?a\b[^>]*>", re.I)
@@ -85,13 +103,14 @@ class NotificationCard(EventBox):
                                     children=[
                                         # with an avatar in front, the app icon shrinks next to the app name
                                         *((Gtk.Image.new_from_pixbuf(record.icon.scale_simple(14, 14, GdkPixbuf.InterpType.BILINEAR)),) if record.avatar and record.icon else ()),
-                                        text(record.app, "notification-app", xalign=0),
+                                        *((text(app_name(record.app), "notification-app", xalign=0),) if app_name(record.app) else ()),
                                     ],
                                 ),
                                 title,
                             ],
                         ),
-                        text(short_time(record.time, datetime.now()), "notification-time"),
+                        # the center's day headings carry the day, so a card there says only the time
+                        text(f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, datetime.now()), "notification-time"),
                         Button(label="×", style_classes=("notification-close",), on_clicked=lambda *_: close(record)),
                     ],
                 ),
@@ -116,7 +135,8 @@ class NotificationCard(EventBox):
             ],
         )
         super().__init__(
-            events="button-press",
+            events=("button-press", "enter-notify", "leave-notify"),  # hover: the center shows × only then
             child=card,
+            style_classes=("notification-card",),
             on_button_press_event=lambda *_: activate(record, record.action) or True,
         )

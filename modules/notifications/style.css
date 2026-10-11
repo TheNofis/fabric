@@ -41,7 +41,7 @@
 .notification-center-head { padding: 0 8px 8px; }
 .notification-center-head .notification-action { min-width: 36px; min-height: 36px; color: @fg; }
 .notification-center-head .notification-action * { font-size: 17px; }
-.notification-center-time { color: @fg; font-size: 34px; font-weight: 300; letter-spacing: -0.02em; }
+.notification-center-time { color: @fg; font-size: 20px; font-weight: 600; }
 .notification-center-date { color: @muted; font-size: 12px; font-weight: 500; }
 .notification-center scrolledwindow { background-color: transparent; }
 /* Cards share the panel color, so a faint light fill separates them; concentric: 24px - 12px padding. */
@@ -58,3 +58,10 @@
 .notification-center-head .notification-action.armed:hover { background-color: shade(@critical_fill, 1.08); }
 .notification-center-head .notification-action.armed:active { background-color: shade(@critical_fill, 0.90); }
 .notification-center-head .notification-action:disabled { color: alpha(@fg, 0.28); background-color: transparent; }
+
+/* the center's history: day headings, one stack per sender, × only on the hovered card */
+.notification-day { color: @muted; font-size: 11px; font-weight: 600; margin: 8px 6px 0; }
+.notification-more { color: @muted; font-size: 11px; font-weight: 500; padding: 2px 10px; margin: -2px 0 2px 4px; border-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.notification-more:hover { color: @fg; background-color: alpha(@fg, 0.08); }
+.notification-center .notification-close { opacity: 0; transition: opacity 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.notification-center .notification-card:hover .notification-close { opacity: 1; }
