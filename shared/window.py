@@ -207,6 +207,32 @@ class PopupWindow(MonitorWindow):
         self.hide() if self.get_visible() else self.show_all()
 
 
+class Centered:
+    """Popups in the middle of the screen (launcher, Dayline, Messages, music): one at a time, so they
+    never pile up, and watchers (the wallpaper clock) hear whether any is open."""
+
+    windows: list[PopupWindow] = []
+    watchers: list[Callable[[bool], Any]] = []
+
+    @classmethod
+    def add(cls, window: PopupWindow) -> None:
+        def shown(*_: Any) -> None:
+            for other in cls.windows:
+                if other is not window:
+                    other.hide()
+            cls.notify()
+
+        cls.windows.append(window)
+        window.connect("show", shown)
+        window.connect("hide", lambda *_: cls.notify())
+
+    @classmethod
+    def notify(cls) -> None:
+        shown = any(window.get_visible() for window in cls.windows)
+        for watcher in cls.watchers:
+            watcher(shown)
+
+
 class FocusPopup(PopupWindow):
     """Dismissible popup centred near the top that takes the keyboard (launcher, Dayline, Messages):
     monitor.height // drop below the top edge, shaped to `child` with the panel radius."""
@@ -216,6 +242,7 @@ class FocusPopup(PopupWindow):
                          margin=f"{monitor.height // drop}px 0px 0px 0px", size=(width, -1), child=child)
         self.clip_to(radius, child)
         self.connect("map-event", lambda *_: self.take_focus())
+        Centered.add(self)
 
 
 class BarPanel(PopupWindow):

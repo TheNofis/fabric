@@ -17,7 +17,7 @@ from services.monitors import Monitor
 from shared.constants import POPUP_TOP
 from shared.ui import meter
 from shared.widgets import line, text
-from shared.window import PopupWindow
+from shared.window import Centered, PopupWindow
 
 
 DRIFT_US = 1_500_000  # a report this far off the extrapolated position is a seek, not latency
@@ -111,6 +111,7 @@ class MusicWindow(PopupWindow):
         self.connect("show", lambda *_: music.start() or self.start_ticker())
         self.connect("hide", lambda *_: music.stop() or self.stop_ticker())
         music.subscribe(self.update)
+        Centered.add(self)
 
     def update(self, value: dict[str, Any]) -> None:
         status = str(value.get("status", "Stopped"))
