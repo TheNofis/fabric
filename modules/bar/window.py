@@ -16,6 +16,7 @@ from gi.repository import Gdk, GLib, Gtk
 from services import mock
 from services.monitors import Monitor
 from services.state import JsonState, State
+from services.tether import link
 from services.system import BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
 from shared.ui import Glider
@@ -155,6 +156,7 @@ class Bar(MonitorWindow):
         keyboard: KeyboardState,
         battery: BatteryState,
         mirror: State,
+        tether: State,
         calendar: BarPanel,
         sysmon: BarPanel,
         claude: Gtk.Widget,  # the Claude module's own slot
@@ -194,8 +196,11 @@ class Bar(MonitorWindow):
         # Screen Mirroring shows only while the receiver is on: the desktop is discoverable on the network
         mirror_icon = text("󰄘", "icon")
         mirror_icon.set_no_show_all(True)
+        # the iPhone shows only while it is linked: the glyph is the answer to "is my phone connected"
+        phone_icon = text("󰄜", "icon")
+        phone_icon.set_no_show_all(True)
         cluster = Button(
-            child=Box(spacing=10, children=[mirror_icon, net_icon, volume_icon_label, bell_label]),
+            child=Box(spacing=10, children=[mirror_icon, phone_icon, net_icon, volume_icon_label, bell_label]),
             style_classes=("bar-button", "cc-slot"),
             tooltip_text="Control Center",
             on_clicked=lambda button: control.toggle_at(button),
@@ -305,4 +310,9 @@ class Bar(MonitorWindow):
         keyboard.subscribe(update_keyboard)
         battery.subscribe(update_battery)
         mirror.subscribe(update_mirror)
+        def update_phone(value: dict[str, Any]) -> None:
+            phone_icon.set_visible(link(value) == "connected")
+            flag(phone_icon, "live", value.get("audio") == "streaming")  # its audio plays here: the accent, like mirroring
+
+        tether.subscribe(update_phone)
         GLib.idle_add(attach_bell)

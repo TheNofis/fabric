@@ -1,4 +1,4 @@
-"""Control center: network, Focus, Screen Mirroring, brightness, volume and notifications in one
+"""Control center: network, Focus, iPhone, Screen Mirroring, brightness, volume and notifications in one
 dropdown, like macOS Control Center. A module drills into its full page inside the same panel: the page
 slides in from the right, its title (or Esc) slides back home, Esc at home closes."""
 
@@ -15,7 +15,8 @@ from modules.sound.logic import devices
 from services.monitors import Monitor
 from services.state import JsonState, State
 from services.system import BacklightState
-from shared.ui import Slider, slider
+from services.tether import Tether, link
+from shared.ui import Slider, lift_inner, slider
 from shared.widgets import brightness_icon, flag, run, text, toggle_mute, volume_icon, volume_text
 from shared.window import BarPanel
 
@@ -23,20 +24,27 @@ CHEVRON, BACK = "󰅂", "󰅁"
 SLIDE = 180  # ms, the in-panel slide the calendar's month change uses
 
 
-def tile(on_clicked: Callable[..., Any]) -> tuple[Button, Gtk.Label, Gtk.Label, Gtk.Label]:
+def tile(on_clicked: Callable[..., Any], on_glyph: Callable[..., Any] | None = None) -> tuple[Button, Gtk.Label, Gtk.Label, Gtk.Label]:
     """Half-width toggle: a glyph disc lit with the accent while on, title and a detail line.
+    on_glyph makes the disc its own button (macOS Bluetooth: the disc switches, the rest opens the page).
     -> (tile, glyph, title, detail)"""
     glyph, title, detail = text("", "cc-glyph"), text("", "cc-title", xalign=0), text("", "cc-detail", xalign=0)
     for label in (title, detail):
         label.set_ellipsize(Pango.EllipsizeMode.END)
         label.set_max_width_chars(1)  # the tile, not the SSID or speeds, sets the width
+    disc: Gtk.Widget = glyph
+    if on_glyph is not None:
+        disc = Button(child=glyph, style_classes=("cc-disc",), v_align="center", on_clicked=on_glyph)
+        disc.set_can_focus(False)
     button = Button(
-        child=Box(spacing=10, children=[glyph, Box(orientation="v", v_align="center", h_expand=True, children=[title, detail])]),
+        child=Box(spacing=10, children=[disc, Box(orientation="v", v_align="center", h_expand=True, children=[title, detail])]),
         style_classes=("cc-tile",),
         h_expand=True,
         on_clicked=on_clicked,
     )
     button.set_can_focus(False)
+    if on_glyph is not None:
+        lift_inner(button)
     return button, glyph, title, detail
 
 
@@ -83,6 +91,7 @@ class ControlWindow(BarPanel):
         sound: JsonState,
         backlight: BacklightState,
         mirror: JsonState,
+        tether: Tether,
         pages: dict[str, Gtk.Widget],
         notifications: Callable[[], Any],
     ):
@@ -95,7 +104,11 @@ class ControlWindow(BarPanel):
         # the AirPlay receiver (uxplay); the phone's screen opens in uxplay's own window
         self.mirror = mirror
         self.mirroring, self.mirror_glyph, mirror_title, self.mirror_detail = tile(lambda *_: self.toggle_mirror())
-        mirror_title.set_text("Screen Mirroring")
+        mirror_title.set_text("Mirroring")  # half a tile: "Screen Mirroring" would cut off
+        # the iPhone link: the disc switches it, the tile opens its page
+        self.tether = tether
+        self.phone, self.phone_glyph, phone_title, self.phone_detail = tile(lambda *_: self.go("phone"), lambda *_: self.toggle_phone())
+        phone_title.set_text("iPhone")
 
         self.display = SliderModule(
             "Display",
@@ -125,7 +138,7 @@ class ControlWindow(BarPanel):
             style_classes=("cc-home",),
             children=[
                 Box(spacing=8, homogeneous=True, children=[self.network, self.focus]),
-                self.mirroring,
+                Box(spacing=8, homogeneous=True, children=[self.phone, self.mirroring]),
                 self.display,
                 self.sound,
                 self.inbox,
@@ -135,7 +148,7 @@ class ControlWindow(BarPanel):
         self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=False, interpolate_size=True, transition_duration=SLIDE)
         self.stack.add_named(home, "home")
         self.stack.show()  # plain Gtk widget: hidden, it measures 0 when toggle_at places the panel
-        for name, title in (("network", "Network"), ("display", "Display"), ("sound", "Sound")):
+        for name, title in (("network", "Network"), ("phone", "iPhone"), ("display", "Display"), ("sound", "Sound")):
             back = head(Box(spacing=6, children=[text(BACK, "cc-back-icon"), text(title, "cc-page-title")]), lambda *_: self.go("home"), "cc-back")
             back.set_tooltip_text("Back to Control Center (Esc)")
             self.stack.add_named(Box(orientation="v", style_classes=("cc-page",), children=[back, pages[name]]), name)
@@ -149,6 +162,7 @@ class ControlWindow(BarPanel):
         sound.subscribe(self.update_device)
         backlight.subscribe(self.update_brightness)
         mirror.subscribe(self.update_mirror)
+        tether.subscribe(self.update_phone)
 
     def go(self, name: str) -> None:
         if name == self.stack.get_visible_child_name():
@@ -184,6 +198,11 @@ class ControlWindow(BarPanel):
         else:
             self.mirror.start()
 
+    def toggle_phone(self) -> None:
+        state = link(self.tether.value)
+        if state != "away":
+            self.tether.set_enabled(state == "off")
+
     def sync_notifications(self) -> None:
         hub = self.notifications()
         dnd = bool(getattr(hub, "dnd", False))
@@ -216,6 +235,16 @@ class ControlWindow(BarPanel):
             "Receive AirPlay from an iPhone, iPad or Mac" if state == "off"
             else "Turn off" if state != "error" else f"{error}. Click to dismiss"
         )
+
+    def update_phone(self, value: dict[str, Any]) -> None:
+        state = link(value)
+        self.phone_glyph.set_text("󰥐" if state in ("off", "away") else "󰄜")
+        streaming = state == "connected" and value.get("audio") == "streaming"
+        self.phone_detail.set_text("Playing audio" if streaming else {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}[state])
+        flag(self.phone, "on", state in ("connected", "connecting"))
+        flag(self.phone, "pending", state == "connecting")
+        self.phone_glyph.get_parent().set_tooltip_text(  # the disc
+            "Tether isn't running" if state == "away" else "Turn on" if state == "off" else "Disconnect")
 
     def update_audio(self, value: dict[str, Any]) -> None:
         muted, volume = bool(value.get("muted")), int(value.get("vol", 0))

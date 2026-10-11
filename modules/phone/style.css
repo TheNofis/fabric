@@ -1,0 +1,28 @@
+/* iPhone page: the network page's grammar. The switch is the accent fill; the audio disc and
+   "Playing here" take the accent only while the phone's audio plays through this computer, the
+   one state worth seeing from across the room. A shared profile gets the accent check, one still
+   opening says Waiting in the muted voice. Battery is a sysmon meter: orange, then red, when low. */
+.phone-disc {
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 999px;
+  background-color: alpha(@fg, 0.10);
+  color: @icon;
+  font-size: 14px;
+  transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.phone-disc.live { background-color: @accent_fill; color: white; }
+.phone-track { color: @fg; font-size: 12px; font-weight: 600; }
+.phone-track.dim { color: @muted; font-weight: 500; }
+.phone-source { color: @muted; font-size: 11px; }
+.phone-playing { color: @muted; font-size: 11px; }
+.phone-playing.live { color: @accent; font-weight: 600; }
+
+.phone-rows { margin: 0 -8px; }
+.phone-row { padding: 6px 8px; }
+.phone-row-icon { color: @icon; font-size: 14px; min-width: 16px; }
+.phone-row-title { color: @fg; font-size: 12px; }
+.phone-mark { color: @muted; font-size: 11px; }
+.phone-mark.ready { color: @accent; font-size: 13px; }
+.phone-mark.ready.count { color: @fg; font-size: 11px; font-weight: 600; }  /* "3 unread": a count, not a check */
+.phone-reason { margin-top: -8px; }

@@ -32,6 +32,7 @@ from modules.messages import Messages
 from modules.music import Music
 from modules.network import Network
 from modules.notifications import Notifications
+from modules.phone import Phone
 from modules.sound import Sound
 from modules.sysmon import Sysmon
 from modules.voice import Voice
@@ -48,7 +49,7 @@ from shared.widgets import volume_icon
 # The desktop, built in this order: the bar after the panels it opens, Messages after
 # Notifications (it takes over their Reply). A new module is a folder and a line here.
 MODULES: list[type[Module]] = [
-    DesktopClock, Calendar, Sysmon, Sound, Network, Claude, Display, Control, Bar, Music, VolumeOsd,
+    DesktopClock, Calendar, Sysmon, Sound, Network, Phone, Claude, Display, Control, Bar, Music, VolumeOsd,
     Notifications, Launcher, Dayline, Messages, Voice, Lock, Auth,
 ]
 
@@ -64,7 +65,7 @@ class Shell:
         self.network = NetworkState()
         self.backlight = BacklightState()
         self.battery = BatteryState()
-        self.tether = Tether()  # the iPhone: Messages, and the OSD on connect/disconnect
+        self.tether = Tether()  # the iPhone: Messages, its link (control center, bar), and the OSD on connect/disconnect
         self.voice_state = JsonState(SCRIPTS / "voice.py", {"state": "loading"}, autostart=False)
         self.mirror = JsonState(SCRIPTS / "mirror.sh", {"state": "off"}, autostart=False)  # AirPlay receiver
         self.keyboard = KeyboardState()

@@ -1,4 +1,6 @@
 """iPhone messages through tetherd's JSON socket: threads, a thread's messages, contacts, replies.
+Plus the phone's Bluetooth link as BlueZ sees it: tetherd lets go when switched off, but the iPhone's
+audio (A2DP) is BlueZ's own connection and keeps streaming until the device itself disconnects.
 
 Requests are one JSON line per connection, answered with one line. A long-lived `subscribe`
 connection streams events (new and read messages, link changes); any message event refetches
@@ -18,7 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 from services import mock
 from services.state import State
@@ -61,6 +63,43 @@ def initials(name: str) -> str:
     return "".join(word[0] for word in words[:2]).upper()
 
 
+def link(value: dict[str, Any]) -> str:
+    """The iPhone link in one word: "connected" (tetherd's link, or BlueZ's alone: audio keeps the phone
+    attached with tetherd off), "away" (tetherd not answering), "off" (switched off here) or "connecting"."""
+    if value.get("phone") or value.get("attached"):
+        return "connected"
+    if not value.get("daemon") or value.get("enabled") is None:
+        return "away"
+    return "connecting" if value["enabled"] else "off"
+
+
+BLUEZ_NONE = {"attached": False, "audio": None, "name": "iPhone", "battery": None, "codec": "", "player": None}
+CODECS = {0: "SBC", 1: "MP3", 2: "AAC"}  # A2DP codec ids
+
+
+def bluez_device(objects: dict[str, dict[str, Any]], address: str) -> tuple[str, dict[str, Any]]:
+    """The phone in BlueZ's GetManagedObjects: its device path and the value's BlueZ fields.
+    audio is "streaming" while an A2DP transport is active, "ready" while one is up but silent, None
+    without one; battery is the iPhone's charge (it reports it while linked); player is AVRCP's now playing."""
+    path = next((p for p, ifaces in objects.items() if ifaces.get("org.bluez.Device1", {}).get("Address") == address), "")
+    device = objects[path]["org.bluez.Device1"] if path else {}
+    mine = [ifaces for p, ifaces in objects.items() if path and p.startswith(path + "/")]
+    transports = [ifaces["org.bluez.MediaTransport1"] for ifaces in mine if "org.bluez.MediaTransport1" in ifaces]
+    states = [t.get("State") for t in transports]
+    media = next((ifaces["org.bluez.MediaPlayer1"] for ifaces in mine if "org.bluez.MediaPlayer1" in ifaces), None)
+    track = (media or {}).get("Track", {})
+    battery = objects.get(path, {}).get("org.bluez.Battery1", {}).get("Percentage")
+    return path, {
+        "attached": bool(device.get("Connected")),
+        "audio": "streaming" if "active" in states else "ready" if states else None,
+        "name": str(device.get("Alias") or device.get("Name") or "iPhone"),
+        "battery": int(battery) if battery is not None and device.get("Connected") else None,
+        "codec": CODECS.get(transports[0].get("Codec"), "") if transports else "",
+        "player": {"app": str(media.get("Name", "")), "status": str(media.get("Status", "")), "title": str(track.get("Title", "")),
+                   "artist": str(track.get("Artist", ""))} if media and track.get("Title") else None,
+    }
+
+
 def _request(command: dict[str, Any], timeout: float = 8) -> Any:
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(timeout)
@@ -89,18 +128,29 @@ def _message(item: dict[str, Any]) -> Message:
 
 class Tether(State):
     """value: {"threads": [Thread], "online": bool (iPhone linked for messages), "phone": bool | None (the
-    Bluetooth link itself, None until tetherd answers), "daemon": bool, "loaded": bool}."""
+    Bluetooth link itself, None until tetherd answers), "enabled": bool | None (tetherd keeps the link up;
+    off = it lets go and stays away), "profiles": the last bt_connection_changed, and BlueZ's view
+    (bluez_device): "attached", "audio", "name", "battery", "codec", "player"; "daemon": bool, "loaded": bool}."""
 
     def __init__(self):
-        super().__init__({"threads": [], "online": False, "phone": None, "daemon": True, "loaded": False})
+        super().__init__({"threads": [], "online": False, "phone": None, "enabled": None, "profiles": {}, **BLUEZ_NONE, "daemon": True, "loaded": False})
         self.contacts: list[tuple[str, str]] = []  # (name, "tel:...")
         self.changed: list[Callable[[], None]] = []  # message events: the open conversation reloads
         self.debounce = 0
         if mock.ENABLED:
             now = mock.NOW.timestamp()
-            self.emit({"threads": [Thread(*row[:3], row[3], now - row[4], *row[5:]) for row in _MOCK_THREADS], "online": True, "phone": True, "daemon": True, "loaded": True})
+            self.emit({"threads": [Thread(*row[:3], row[3], now - row[4], *row[5:]) for row in _MOCK_THREADS], "online": True, "phone": True, "enabled": True, "profiles": _MOCK_PROFILES, **_MOCK_BLUEZ, "daemon": True, "loaded": True})
             self.contacts = _MOCK_CONTACTS
             return
+        self.address = ""  # the phone's Bluetooth address, from tetherd's status
+        self.device = ""  # its BlueZ object path
+        self.bluez_pending = 0
+        try:
+            self.system: Gio.DBusConnection | None = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            # any BlueZ change (connect, transport idle <-> active, transports coming and going): read again
+            self.system.signal_subscribe("org.bluez", None, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: self._bluez_soon())
+        except GLib.Error:
+            self.system = None
         threading.Thread(target=self._listen, daemon=True).start()
 
     def _set(self, **fields: Any) -> None:
@@ -130,9 +180,65 @@ class Tether(State):
     def connection(self) -> None:
         """The link as it is now: the event stream only reports changes."""
         def done(result: Any) -> None:
-            if isinstance(result, dict) and "classic_connected" in result:
+            if isinstance(result, dict) and result.get("command") == "bt_connection_changed":  # switched off, it has no link fields
                 self._on_event(result)
         self._work(lambda: _request({"command": "bt_connection"}), done)
+
+    def status(self) -> None:
+        def done(result: Any) -> None:
+            if isinstance(result, dict) and "enabled" in result:
+                self.address = str(result.get("device_address", ""))
+                self._set(enabled=bool(result["enabled"]), daemon=True)
+                self._bluez_soon()
+        self._work(lambda: _request({"command": "bt_status"}), done)
+
+    def _bluez_soon(self) -> None:
+        # a connect is a burst of signals: read once after it
+        if self.system and self.address and not self.bluez_pending:
+            self.bluez_pending = GLib.timeout_add(150, self._bluez_read)
+
+    def _bluez_read(self) -> bool:
+        self.bluez_pending = 0
+
+        def done(bus: Gio.DBusConnection, result: Gio.AsyncResult) -> None:
+            try:
+                objects = bus.call_finish(result).unpack()[0]
+            except GLib.Error:
+                return
+            self.device, fields = bluez_device(objects, self.address)
+            if any(self.value.get(key) != item for key, item in fields.items()):
+                self._set(**fields)
+        self.system.call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, None,
+                         Gio.DBusCallFlags.NONE, 3000, None, done)
+        return False
+
+    def _bluez_disconnect(self) -> None:
+        """Off means off: drop the whole device, or the iPhone's audio keeps streaming without tetherd."""
+        if self.system and self.device:
+            self.system.call("org.bluez", self.device, "org.bluez.Device1", "Disconnect", None, None,
+                             Gio.DBusCallFlags.NONE, 10000, None, lambda bus, result: self._bluez_finish(bus, result))
+
+    def _bluez_finish(self, bus: Gio.DBusConnection, result: Gio.AsyncResult) -> None:
+        try:
+            bus.call_finish(result)
+        except GLib.Error:
+            pass  # already gone; the next BlueZ signal says what is left
+        self._bluez_soon()
+
+    def set_enabled(self, on: bool) -> None:
+        """Switch the link on (tetherd connects and keeps reconnecting) or off (it disconnects and stays away).
+        Shown at once; the daemon's own status corrects it if the command failed."""
+        self._set(enabled=on)
+        if mock.ENABLED:
+            self._set(phone=on, online=on, **(_MOCK_BLUEZ if on else BLUEZ_NONE))
+            return
+
+        def done(_result: Any) -> None:
+            if not on:
+                self._bluez_disconnect()
+            self.status()
+            self.connection()
+        self._work(lambda: _request({"command": "bt_set_enabled", "enabled": on}), done)
 
     def messages(self, thread: str, done: Callable[[list[Message] | None], None]) -> None:
         if mock.ENABLED:
@@ -183,7 +289,7 @@ class Tether(State):
                 with socket.socket(socket.AF_UNIX) as sock:
                     sock.connect(str(SOCKET))
                     sock.sendall(b'{"command":"subscribe"}\n')
-                    GLib.idle_add(lambda: (self.refresh(), self.connection()) and False)
+                    GLib.idle_add(lambda: (self.refresh(), self.connection(), self.status()) and False)
                     for line in sock.makefile(encoding="utf-8", errors="replace"):
                         if line.startswith("{"):
                             event = json.loads(line)
@@ -191,14 +297,14 @@ class Tether(State):
             except (OSError, ValueError):
                 pass
             # phone None, not False: the link is unknown while tetherd is away, not dropped
-            GLib.idle_add(lambda: self._set(online=False, phone=None, daemon=SOCKET.exists()) or False)
+            GLib.idle_add(lambda: self._set(online=False, phone=None, enabled=None, daemon=SOCKET.exists()) or False)
             threading.Event().wait(5)
 
     def _on_event(self, event: dict[str, Any]) -> None:
         kind = event.get("command", "")
         if kind == "bt_connection_changed":
             phone = bool(event.get("classic_connected"))
-            self._set(online=phone and bool(event.get("map_open")), phone=phone, daemon=True)
+            self._set(online=phone and bool(event.get("map_open")), phone=phone, profiles=event, daemon=True)
         elif kind.startswith("bt_message") or kind in ("bt_threads", "bt_send_result"):
             if self.debounce:
                 GLib.source_remove(self.debounce)
@@ -239,6 +345,9 @@ _MOCK_MESSAGES = {  # thread: [(outgoing, seconds ago, body)]
     + [(False, 5400, "Скинь потом фотки с выходных")],
     "sender:apple": [(False, 3 * 86400, "Your Apple Account Code is: 297979. Don't share it with anyone."), (False, 900, "Your Apple Account Code is: 136438. Don't share it with anyone.")],
 }
+_MOCK_PROFILES = {"classic_connected": True, "map_open": True, "pbap_open": True, "le_connected": True, "ancs_ready": True}
+_MOCK_BLUEZ = {"attached": True, "audio": "streaming", "name": "iPhone", "battery": 82, "codec": "AAC",
+               "player": {"app": "Spotify", "status": "playing", "title": "Midnight City", "artist": "M83"}}
 _MOCK_CONTACTS = [("Аня", "tel:+79617417888"), ("Артём Пузо", "tel:+79020113747"), ("Бабушка", "tel:+79930336379"), ("Брат Тимофей", "tel:+79503045003"), ("Глеб Матвеев", "tel:+79220827679")]
 
 
@@ -249,4 +358,19 @@ if __name__ == "__main__":
     assert code_in("Встречаемся в 1900 у входа") is None and code_in("Your code is ready") is None
     assert code_in("Pay +79220827679, code 4821") == "4821"
     assert initials("Глеб Матвеев") == "ГМ" and initials("MegaFon") == "M" and initials("+7 981 865") == "" and initials("cloud.ru") == "CR"
+    assert [link(v) for v in ({"daemon": False, "enabled": True}, {"daemon": True, "enabled": None}, {"daemon": True, "enabled": False},
+                               {"daemon": True, "enabled": True, "phone": None}, {"daemon": True, "enabled": True, "phone": True},
+                               {"daemon": True, "enabled": False, "attached": True})] == ["away", "away", "off", "connecting", "connected", "connected"]
+    phone, transport = "/org/bluez/hci0/dev_9C", "org.bluez.MediaTransport1"
+    objects = {phone: {"org.bluez.Device1": {"Address": "9C", "Connected": True}}, "/other": {"org.bluez.Device1": {"Address": "AA", "Connected": True}},
+               phone + "/sep3/fd0": {transport: {"Device": phone, "State": "idle"}}, "/other/fd0": {transport: {"Device": "/other", "State": "active"}}}
+    path, fields = bluez_device(objects, "9C")
+    assert path == phone and fields["attached"] and fields["audio"] == "ready" and fields["player"] is None and fields["codec"] == ""
+    objects[phone + "/sep3/fd0"][transport].update(State="active", Codec=2)
+    objects[phone]["org.bluez.Battery1"] = {"Percentage": 60}
+    objects[phone + "/avrcp/player0"] = {"org.bluez.MediaPlayer1": {"Name": "Spotify", "Status": "playing", "Track": {"Title": "Song", "Artist": "Band"}}}
+    path, fields = bluez_device(objects, "9C")
+    assert (fields["audio"], fields["codec"], fields["battery"], fields["player"]["title"]) == ("streaming", "AAC", 60, "Song")
+    assert bluez_device(objects, "") == ("", BLUEZ_NONE)
+    assert bluez_device({phone: {"org.bluez.Device1": {"Address": "9C", "Connected": False}, "org.bluez.Battery1": {"Percentage": 5}}}, "9C") == (phone, BLUEZ_NONE)
     print("tether self-check: ok")

@@ -32,6 +32,13 @@
   transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .cc-tile.on .cc-glyph { background-color: @accent_fill; color: white; }
+/* still reaching for the phone: the disc is lit at half strength until the link is up */
+.cc-tile.on.pending .cc-glyph { background-color: alpha(@accent_fill, 0.45); }
+/* a disc that is its own switch (iPhone): it lifts on hover so it reads as the target */
+.cc-disc { padding: 0; border-radius: 999px; }
+.cc-disc:hover .cc-glyph { background-color: alpha(@fg, 0.20); }
+.cc-tile.on .cc-disc:hover .cc-glyph { background-color: @accent; }
+.cc-disc:active .cc-glyph { background-color: alpha(black, 0.25); }
 
 /* the slider row's icon: mute for sound (sound panel's .sound-mute), plain for display */
 .cc-icon { color: @icon; font-size: 15px; min-width: 26px; min-height: 26px; margin-left: -4px; border-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }

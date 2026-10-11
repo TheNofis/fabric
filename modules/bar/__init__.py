@@ -24,6 +24,7 @@ class Bar(Module):
                 shell.keyboard,
                 shell.battery,
                 shell.mirror,
+                shell.tether,
                 panels["calendar"].windows[index],
                 panels["sysmon"].windows[index],
                 panels["claude"].slot(index),
