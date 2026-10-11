@@ -51,6 +51,15 @@ def slider(*classes: str, max_value: int = 100, min_value: int = 0, on_change: C
     return Slider(on_change, min_value=min_value, max_value=max_value, style_classes=("ui-slider", *classes), **kwargs)
 
 
+VOLUME_MAX = 150  # past 100% is boost: the track runs on to here, a mark and .warn show where it starts
+
+
+def volume_slider(on_change: Callable[[int], Any]) -> Slider:
+    scale = slider(max_value=VOLUME_MAX, on_change=on_change)
+    scale.add_mark(100, Gtk.PositionType.BOTTOM, None)
+    return scale
+
+
 class Tween:
     """Eases a value to a target on `widget`'s frame clock: ease-out cubic over 220ms (the "normal"
     motion token). Retargeting mid-way starts from where the value is; frames run only while mapped."""

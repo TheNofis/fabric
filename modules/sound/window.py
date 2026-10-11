@@ -9,7 +9,7 @@ from fabric.widgets.button import Button
 
 from modules.sound.logic import device_icon, devices
 from services.state import JsonState
-from shared.ui import amount, big_value, check, header, list_row, page_kwargs, row_list, slider
+from shared.ui import VOLUME_MAX, amount, big_value, check, header, list_row, page_kwargs, row_list, slider, volume_slider
 from shared.widgets import flag, run
 
 
@@ -24,7 +24,8 @@ class Channel(Box):
 
         self.big = big_value()
         self.mute = Button(style_classes=("sound-mute",), on_clicked=lambda *_: run("pactl", f"set-{target}-mute", f"@DEFAULT_{target.upper()}@", "toggle"))
-        self.scale = slider(on_change=lambda value: run("pactl", f"set-{target}-volume", f"@DEFAULT_{target.upper()}@", f"{value}%"))
+        set_volume = lambda value: run("pactl", f"set-{target}-volume", f"@DEFAULT_{target.upper()}@", f"{value}%")
+        self.scale = volume_slider(set_volume) if self.output else slider(on_change=set_volume)
         self.list = row_list()
         super().__init__(
             orientation="v",
@@ -45,13 +46,14 @@ class Channel(Box):
         volume, muted = current["volume"], current["muted"]
         self.big.set_markup("Muted" if muted else amount(volume, "%"))
         flag(self.big, "dim", muted)
-        flag(self.big, "warn", volume > 100 and not muted)  # boost from scroll / i3 keys, slider stops at 100
+        flag(self.big, "warn", volume > 100 and not muted)  # boost: the output slider goes on to VOLUME_MAX
         icon = ("󰖁" if muted else "󰕾") if self.output else ("󰍭" if muted else "󰍬")
         self.mute.set_label(icon)
         self.mute.set_tooltip_text("Unmute" if muted else "Mute")
         flag(self.mute, "active", muted)
         flag(self.scale, "dim", muted)
-        self.scale.sync(min(volume, 100))
+        flag(self.scale, "warn", volume > 100 and not muted)
+        self.scale.sync(min(volume, VOLUME_MAX if self.output else 100))
 
         # rebuild the rows only when the list itself changes, not on every volume step
         shown = [(item["name"], item["label"], item["kind"], item["default"]) for item in items]

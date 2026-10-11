@@ -93,6 +93,10 @@
 .ui-slider slider { min-width: 14px; min-height: 14px; margin: -5px 0; border-radius: 999px; background-color: white; box-shadow: 0 1px 3px alpha(black, 0.4); transition: box-shadow 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .ui-slider slider:hover, .ui-slider slider:active { box-shadow: 0 1px 3px alpha(black, 0.4), 0 0 0 4px alpha(white, 0.14); }
 .ui-slider.dim highlight { background-color: alpha(@fg, 0.30); }
+.ui-slider.warn highlight { background-color: @warning; }
+/* volume_slider's 100% mark: a hairline under the track where boost begins */
+.ui-slider marks { margin-top: 3px; }
+.ui-slider mark indicator { min-width: 1px; min-height: 4px; color: alpha(@fg, 0.35); }
 
 /* Segmented: no track and no seams; the picked option sits under the bar's focused-workspace
    thumb, which glides across on a change while the labels crossfade. Override the thumb's

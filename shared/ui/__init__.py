@@ -25,6 +25,7 @@ Components:
     switch(on_change, *classes)          controls.py on/off toggle (Gtk.Switch, already shown)
     slider(*classes, on_change=, ...)    controls.py volume-style Scale; on_change throttled to 50ms while dragging,
                                                      sync(value) follows the backend; flag "dim" when muted
+    volume_slider(on_change)             controls.py slider to VOLUME_MAX (boost) with a mark at 100%; flag "warn" past it
     meter(*classes, glide=True)          controls.py usage bar (Gtk.ProgressBar), "thin" for secondary;
                                                      flag "warn"/"alert" to tint it; glides to new values
     Glider(container, thumb_class,       segmented.py CSS thumb under a container's children; to(index) glides it
@@ -43,7 +44,7 @@ Primitives (text, line, wrapped, say, css, flag, slide) stay in shared/widgets.p
 """
 
 from shared.ui.buttons import Confirm, button, icon_button, nav_button
-from shared.ui.controls import Slider, meter, slider, switch
+from shared.ui.controls import VOLUME_MAX, Slider, meter, slider, switch, volume_slider
 from shared.ui.labels import amount, big_value, check
 from shared.ui.inputs import HintEntry, password_entry, password_field
 from shared.ui.layout import detail_row, header, page_kwargs, panel, section, stat_value
@@ -52,7 +53,7 @@ from shared.ui.rows import lift_inner, list_row, row_list
 from shared.ui.segmented import Glider, Segmented
 
 __all__ = [
-    "Confirm", "DateHeading", "Glider", "HintEntry", "MonthView", "Segmented", "Slider", "amount", "big_value", "button", "check",
+    "VOLUME_MAX", "Confirm", "DateHeading", "Glider", "HintEntry", "MonthView", "Segmented", "Slider", "amount", "big_value", "button", "check",
     "detail_row", "header", "icon_button", "lift_inner", "list_row", "meter", "nav_button", "page_kwargs", "panel", "password_entry", "password_field",
-    "row_list", "section", "slider", "stat_value", "switch",
+    "row_list", "section", "slider", "stat_value", "switch", "volume_slider",
 ]
