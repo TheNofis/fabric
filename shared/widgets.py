@@ -110,6 +110,12 @@ def volume_icon(volume: int, muted: bool) -> str:
     return "󰖁" if muted else "󰕿" if volume < 34 else "󰖀" if volume < 67 else "󰕾"
 
 
+def network_icon(route: dict[str, Any]) -> str:
+    """The default route as a glyph (NetworkState's value): an iPhone's hotspot is one glyph however it is carried."""
+    kind = route.get("kind", "")
+    return "󰖪" if not kind else "\U000F0002" if route.get("hotspot") else "󰖩" if kind == "Wi-Fi" else "󰂯" if kind == "Bluetooth" else "󰈀"
+
+
 def brightness_icon(brightness: int) -> str:
     return "󰃞" if brightness < 34 else "󰃟" if brightness < 67 else "󰃠"
 

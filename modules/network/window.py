@@ -85,8 +85,8 @@ class NetworkPage(Box):
         self.route = value
         iface = str(value.get("iface", ""))
         connection = next((link["connection"] for link in links(self.value.get("devices", ""), "wifi") + links(self.value.get("devices", ""), "ethernet") if link["device"] == iface), "")
-        kind = "Wi-Fi" if iface.startswith("w") else "Ethernet"
-        self.name.set_text(connection or (kind if iface else "Offline"))
+        kind = str(value.get("kind", ""))
+        self.name.set_text(connection or ("iPhone" if value.get("hotspot") else kind or "Offline"))
         self.detail.set_text(f"{kind} · {value.get('ip', '')}" if iface else "Not connected")
         flag(self.name, "dim", not iface)
 

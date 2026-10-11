@@ -160,15 +160,24 @@ def default_interface(route_table: str) -> str:
     return best[1] if best else ""
 
 
+HOTSPOT = "172.20.10."  # every iPhone hotspot hands out 172.20.10.0/28, over Wi-Fi, Bluetooth or USB
+
+
+def link_kind(iface: str) -> str:
+    """"Wi-Fi", "Bluetooth" (PAN), "Ethernet" (a USB tether too) or "" offline, by interface name."""
+    return "" if not iface else "Wi-Fi" if iface.startswith("w") else "Bluetooth" if iface.startswith("bnep") else "Ethernet"
+
+
 class NetworkState(PollingState):
-    """Default-route interface, IPv4 and per-second traffic, read in-process."""
+    """Default-route interface, IPv4 and per-second traffic, read in-process.
+    kind: link_kind; hotspot: the route goes through an iPhone's Personal Hotspot."""
 
     SIOCGIFADDR = 0x8915
 
     def __init__(self):
         self.counters: tuple[str, int, int] | None = None
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        super().__init__({"iface": "", "ip": "offline", "down": "", "up": ""})
+        super().__init__({"iface": "", "kind": "", "hotspot": False, "ip": "offline", "down": "", "up": ""})
 
     def address(self, iface: str) -> str:
         try:
@@ -189,13 +198,16 @@ class NetworkState(PollingState):
             iface, rx, tx = "", 0, 0
         if not iface:
             self.counters = None
-            return {"iface": "", "ip": "offline", "down": "", "up": ""}
+            return {"iface": "", "kind": "", "hotspot": False, "ip": "offline", "down": "", "up": ""}
         # a new interface resets the baseline, otherwise the delta is garbage
         _, rx0, tx0 = self.counters if self.counters and self.counters[0] == iface else (iface, rx, tx)
         self.counters = (iface, rx, tx)
+        ip = self.address(iface)
         return {
             "iface": iface,
-            "ip": self.address(iface),
+            "kind": link_kind(iface),
+            "hotspot": ip.startswith(HOTSPOT),
+            "ip": ip,
             "down": human_bytes(max(rx - rx0, 0)),
             "up": human_bytes(max(tx - tx0, 0)),
         }

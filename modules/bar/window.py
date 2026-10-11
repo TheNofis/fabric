@@ -20,7 +20,7 @@ from services.tether import link
 from services.system import BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
 from shared.ui import Glider
-from shared.widgets import battery_icon, flag, hover_reveal, island, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
+from shared.widgets import battery_icon, flag, hover_reveal, island, network_icon, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
 from shared.window import BarPanel, MonitorWindow
 
 
@@ -266,9 +266,8 @@ class Bar(MonitorWindow):
             flag(volume_icon_label, "warn", volume > 100 and not muted)
 
         def update_network(value: dict[str, Any]) -> None:
-            interface = str(value.get("iface", ""))
-            net_icon.set_text("󰖪" if not interface else "󰖩" if interface.startswith("w") else "󰈀")
-            flag(net_icon, "alert", not interface)
+            net_icon.set_text(network_icon(value))
+            flag(net_icon, "alert", not value.get("iface"))
 
         def update_mirror(value: dict[str, Any]) -> None:
             state = value.get("state")

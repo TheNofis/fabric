@@ -66,5 +66,5 @@ def battery() -> dict[str, object]:
     return {"pct": 82, "status": "Discharging", "eta": 194, "plugged": False}
 
 
-def network() -> dict[str, str]:
-    return {"iface": "wlan0", "ip": "192.168.1.42", "down": "1.2M", "up": "240K"}
+def network() -> dict[str, object]:
+    return {"iface": "wlan0", "kind": "Wi-Fi", "hotspot": False, "ip": "192.168.1.42", "down": "1.2M", "up": "240K"}
