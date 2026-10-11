@@ -36,7 +36,7 @@ launch.sh
           ├─ sound/                     панель звука: выход/вход, громкость, устройство (logic: pactl → devices)
           ├─ network/                   панель сети: Wi-Fi и Ethernet (logic: разбор nmcli)
           ├─ bluetooth/                 страница Bluetooth: питание, сопряжённые и найденные устройства (bluez.py — BlueZ по D-Bus)
-          ├─ phone/                     страница iPhone: Bluetooth-линк tetherd вкл/выкл, что телефон отдаёт
+          ├─ phone/                     страница iPhone: Bluetooth-линк tetherd вкл/выкл, его интернет (scripts/hotspot.sh), что телефон отдаёт
           ├─ claude/                    лимиты Claude: слот в баре + панель; данные — usage.py (поток в процессе)
           ├─ display/                   яркость, контраст, гамма, теплота, пресеты
           ├─ bar/                       status bar + tray; workspaces.py — i3 IPC в процессе; панели из shell.modules
