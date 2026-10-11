@@ -67,8 +67,8 @@
 .ui-day-cell.today { color: white; background-color: @accent_fill; }
 .ui-day-cell.today .ui-day-num { font-weight: 600; }
 .ui-day-num { font-size: 12px; margin-top: 4px; }
-.ui-day-dot { font-size: 7px; color: transparent; margin-top: -3px; }
-.ui-day-cell.busy .ui-day-dot { color: @muted; }
+.ui-day-dot { font-size: 9px; color: transparent; margin-top: -4px; }
+.ui-day-cell.busy .ui-day-dot { color: alpha(@fg, 0.80); }
 .ui-day-cell.overdue .ui-day-dot { color: @critical; }
 .ui-day-cell.today.busy .ui-day-dot { color: white; }
 

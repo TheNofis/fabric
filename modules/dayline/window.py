@@ -17,7 +17,7 @@ from fabric.widgets.entry import Entry
 from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk, Pango
 
-from modules.dayline.store import Note, Notes
+from modules.dayline.store import Note, Notes, up_next
 from modules.dayline.times import parse_time, relative, split_time, step_time
 from services import mock
 from services.monitors import Monitor
@@ -397,7 +397,7 @@ class DaylineWindow(FocusPopup):
 
         for child in self.upcoming.get_children():
             child.destroy()
-        coming = [note for note in notes if note.day and not note.done and (note.when or datetime.fromisoformat(note.day) + timedelta(days=1)) > self.now][:3]
+        coming = up_next(notes, self.now)  # missed ones too, in red: "Nothing scheduled" beside a missed note read as all clear
         for note in coming:
             day = date.fromisoformat(note.day)
             label = relative(day, self.today) if abs((day - self.today).days) < 2 else f"{day:%a %d}"

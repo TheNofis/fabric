@@ -55,6 +55,14 @@ class Note:
         return bool(self.day and not self.done and (self.when <= now if self.when else self.day < now.date().isoformat()))
 
 
+def up_next(notes: list[Note], now: datetime, limit: int = 3) -> list[Note]:
+    """Up next (Dayline, calendar): missed notes first, at most two so they never hide what is coming,
+    then the next open dated ones."""
+    late = [note for note in notes if note.overdue(now)][:2]
+    coming = [note for note in notes if note.day and not note.done and not note.overdue(now)]
+    return late + coming[:max(limit - len(late), 1)]
+
+
 class Notes(State):
     """All notes, sorted by (day, time); emits the visible list after every change and saves it.
 
@@ -265,6 +273,11 @@ class Notes(State):
 
 def check() -> None:
     import tempfile
+
+    noon = datetime(2026, 9, 28, 12)
+    sample = [Note(1, "2026-09-20", "", "missed"), Note(2, "2026-09-28", "15:00", "later"), Note(3, "2026-09-29", "", "tomorrow"),
+              Note(4, "2026-09-28", "09:00", "done", done="2026-09-28"), Note(5, "", "", "undated")]
+    assert [note.id for note in up_next(sample, noon)] == [1, 2, 3]
 
     path = Path(tempfile.mkdtemp()) / "notes.json"
     notes = Notes(path)
