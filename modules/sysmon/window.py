@@ -78,8 +78,8 @@ class Graph(Gtk.DrawingArea):
 
 
 class Cores(Gtk.DrawingArea):
-    """Per-core load as a row of short columns under the graph, one histogram for any core count.
-    Colour comes from CSS `color`, like the graph."""
+    """Per-core load as a row of short columns under the graph, one histogram for any core count, each
+    with its percentage (an idle core is otherwise just an empty box). Colour comes from CSS `color`, like the graph."""
 
     def __init__(self):
         super().__init__()
@@ -118,6 +118,16 @@ class Cores(Gtk.DrawingArea):
                 cr.close_path()
                 cr.set_source_rgba(color.red, color.green, color.blue, alpha)
                 cr.fill()
+        # the value on top of each column; dark on a column filled past the middle, light below it
+        cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(10)
+        for index, load in enumerate(self.loads):
+            label = f"{load:.0f}"
+            extents = cr.text_extents(label)
+            cr.move_to(index * (column + gap) + (column - extents.x_advance) / 2, (height + extents.height) / 2)
+            dark = load > 55
+            cr.set_source_rgba(*((0.11, 0.11, 0.12, 0.9) if dark else (color.red, color.green, color.blue, 0.75)))
+            cr.show_text(label)
         return False
 
 
@@ -162,6 +172,7 @@ class SystemMonitorWindow(BarPanel):
         self.gpu_temp = stat_value()
         self.power = stat_value()
         self.power.set_no_show_all(True)
+        self.gpu_meter = meter()  # a load bar like memory's and disk's, not a bare number
         self.vram = stat_value()
         self.vram_meter = meter("thin")
         self.gpu_section = section(
@@ -169,9 +180,12 @@ class SystemMonitorWindow(BarPanel):
             self.gpu_name,
             self.gpu,
             [self.gpu_temp, self.power],
+            self.gpu_meter,
             detail_row("Video memory", self.vram, self.vram_meter),
         )
         self.gpu_section.set_no_show_all(True)  # shown once gpu.sh reports a card
+        for bar in (self.gpu_meter, self.vram_meter):
+            bar.show()  # plain Gtk widgets start hidden, and show_all() stops at a no_show_all section
 
         self.disk = big_value()
         self.disk_total = stat_value()
@@ -229,6 +243,7 @@ class SystemMonitorWindow(BarPanel):
         self.gpu_name.set_text(str(value["name"]).removeprefix("NVIDIA "))
         load, temp, power = value.get("load"), value.get("temp"), value.get("power")
         self.gpu.set_markup(amount("–" if load is None else f"{load:.0f}", "%"))
+        fill(load or 0, 100, self.gpu_meter)
         self.gpu_temp.set_text(f"{THERMO} –°" if temp is None else f"{THERMO} {temp:.0f}°")
         flag(self.gpu_temp, "alert", (temp or 0) >= HOT)
         self.power.set_visible(power is not None)
