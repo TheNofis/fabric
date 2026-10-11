@@ -40,6 +40,17 @@ def json_for(script: str) -> object:
         return {"state": "connected", "name": "studio", "device": "Mat's iPhone"}
     if name == "network.sh":
         return {"radio": "enabled", "wifi": "*:87:WPA2:Studio\n :64:WPA2:Home\n :42:WPA2:Guest", "known": "studio:Studio\nhome:Home", "devices": "wlan0:wifi:connected:Studio\nenp3s0:ethernet:unavailable:\n"}
+    if name == "bluetooth":
+        a = "/org/bluez/hci0"
+        device = lambda alias, icon, paired, connected=False, rssi=-60: {"org.bluez.Device1": {"Alias": alias, "Name": alias, "Icon": icon, "Paired": paired, "Connected": connected, "RSSI": rssi}}
+        return {"path": a, "powered": True, "discovering": True, "objects": {
+            a: {"org.bluez.Adapter1": {"Powered": True, "Discovering": True}},
+            f"{a}/dev_1": {**device("AirPods Pro", "audio-headset", True, True), "org.bluez.Battery1": {"Percentage": 84}},
+            f"{a}/dev_2": device("MX Master 3S", "input-mouse", True),
+            f"{a}/dev_3": device("Keychron K2", "input-keyboard", True),
+            f"{a}/dev_4": device("JBL Flip 6", "audio-card", False, rssi=-48),
+            f"{a}/dev_5": device("DualSense", "input-gaming", False, rssi=-71),
+        }}
     if name == "claude":
         return {"plan": "pro", "at": int(NOW.timestamp()), "error": "", "session": {"pct": 63, "resets": int((NOW + timedelta(hours=2, minutes=18)).timestamp()), "severity": "normal"}, "week": {"pct": 38, "resets": int((NOW + timedelta(days=4, hours=5)).timestamp()), "severity": "normal"}, "sources": [["Coding", 54], ["Review", 28], ["Planning", 18]]}
     if name == "voice.py":

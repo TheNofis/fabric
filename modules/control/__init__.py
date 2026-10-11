@@ -1,5 +1,5 @@
-"""Control center from the bar's status cluster: network, Focus, iPhone, Screen Mirroring, brightness, volume, notifications.
-It hosts the network, iPhone, display and sound pages, each a drill-in from its module.
+"""Control center from the bar's status cluster: network, Bluetooth, Focus, iPhone, Screen Mirroring, brightness, volume, notifications.
+It hosts the network, Bluetooth, iPhone, display and sound pages, each a drill-in from its module.
 
     window.py  the panel and its page stack
 """
@@ -25,7 +25,8 @@ class Control(Module):
                 shell.backlight,
                 shell.mirror,
                 shell.tether,
-                {name: panels[name].pages[index] for name in ("network", "phone", "display", "sound")},
+                panels["bluetooth"].bluez,
+                {name: panels[name].pages[index] for name in ("network", "bluetooth", "phone", "display", "sound")},
                 lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
             )
             for index, monitor in enumerate(shell.monitors)

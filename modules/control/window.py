@@ -1,4 +1,4 @@
-"""Control center: network, Focus, iPhone, Screen Mirroring, brightness, volume and notifications in one
+"""Control center: network, Bluetooth, Focus, iPhone, Screen Mirroring, brightness, volume and notifications in one
 dropdown, like macOS Control Center. A module drills into its full page inside the same panel: the page
 slides in from the right, its title (or Esc) slides back home, Esc at home closes."""
 
@@ -11,6 +11,8 @@ from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from gi.repository import Gdk, Gtk, Pango
 
+from modules.bluetooth.bluez import Bluez
+from modules.bluetooth.logic import devices as bt_devices, summary
 from modules.sound.logic import devices
 from services.monitors import Monitor
 from services.state import JsonState, State
@@ -92,6 +94,7 @@ class ControlWindow(BarPanel):
         backlight: BacklightState,
         mirror: JsonState,
         tether: Tether,
+        bluez: Bluez,
         pages: dict[str, Gtk.Widget],
         notifications: Callable[[], Any],
     ):
@@ -109,6 +112,10 @@ class ControlWindow(BarPanel):
         self.tether = tether
         self.phone, self.phone_glyph, phone_title, self.phone_detail = tile(lambda *_: self.go("phone"), lambda *_: self.toggle_phone())
         phone_title.set_text("iPhone")
+        # Bluetooth the macOS way: the disc switches the radio, the tile opens its page
+        self.bluez = bluez
+        self.bt, self.bt_glyph, bt_title, self.bt_detail = tile(lambda *_: self.go("bluetooth"), lambda *_: bluez.power(not bluez.value["powered"]))
+        bt_title.set_text("Bluetooth")
 
         self.display = SliderModule(
             "Display",
@@ -137,8 +144,10 @@ class ControlWindow(BarPanel):
             spacing=8,
             style_classes=("cc-home",),
             children=[
-                Box(spacing=8, homogeneous=True, children=[self.network, self.focus]),
+                # the radios pair up; Focus is a mode, not a link, so it takes the full width (macOS)
+                Box(spacing=8, homogeneous=True, children=[self.network, self.bt]),
                 Box(spacing=8, homogeneous=True, children=[self.phone, self.mirroring]),
+                self.focus,
                 self.display,
                 self.sound,
                 self.inbox,
@@ -148,7 +157,7 @@ class ControlWindow(BarPanel):
         self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=False, interpolate_size=True, transition_duration=SLIDE)
         self.stack.add_named(home, "home")
         self.stack.show()  # plain Gtk widget: hidden, it measures 0 when toggle_at places the panel
-        for name, title in (("network", "Network"), ("phone", "iPhone"), ("display", "Display"), ("sound", "Sound")):
+        for name, title in (("network", "Network"), ("bluetooth", "Bluetooth"), ("phone", "iPhone"), ("display", "Display"), ("sound", "Sound")):
             back = head(Box(spacing=6, children=[text(BACK, "cc-back-icon"), text(title, "cc-page-title")]), lambda *_: self.go("home"), "cc-back")
             back.set_tooltip_text("Back to Control Center (Esc)")
             self.stack.add_named(Box(orientation="v", style_classes=("cc-page",), children=[back, pages[name]]), name)
@@ -163,6 +172,7 @@ class ControlWindow(BarPanel):
         backlight.subscribe(self.update_brightness)
         mirror.subscribe(self.update_mirror)
         tether.subscribe(self.update_phone)
+        bluez.subscribe(self.update_bluetooth)
 
     def go(self, name: str) -> None:
         if name == self.stack.get_visible_child_name():
@@ -245,6 +255,15 @@ class ControlWindow(BarPanel):
         flag(self.phone, "pending", state == "connecting")
         self.phone_glyph.get_parent().set_tooltip_text(  # the disc
             "Tether isn't running" if state == "away" else "Turn on" if state == "off" else "Disconnect")
+
+    def update_bluetooth(self, value: dict[str, Any]) -> None:
+        present, powered = bool(value.get("path")), bool(value.get("powered"))
+        connected = [d for d in bt_devices(value.get("objects", {}), value.get("path", ""))[0] if d["connected"]] if powered else []
+        self.bt_glyph.set_text("󰂱" if connected else "󰂯" if powered else "󰂲")
+        self.bt_detail.set_text(summary(powered, connected) if present else "Unavailable")
+        flag(self.bt, "on", powered)
+        self.bt_glyph.get_parent().set_sensitive(present)  # the disc
+        self.bt_glyph.get_parent().set_tooltip_text("Turn off" if powered else "Turn on")
 
     def update_audio(self, value: dict[str, Any]) -> None:
         muted, volume = bool(value.get("muted")), int(value.get("vol", 0))
