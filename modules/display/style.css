@@ -3,6 +3,7 @@
    element, because there the color is the value. Preset rows are sound's device rows. */
 .display-label { color: @muted; font-size: 12px; }
 .display-value { color: @fg; font-size: 12px; font-weight: 500; }
+.display-label, .display-value { margin-bottom: 3px; }  /* clear of the knob at either end */
 .display-edited { margin-top: 10px; }
 .display-link { color: @muted; padding: 1px 8px; margin-right: -8px; border-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .display-link:hover { color: @fg; background-color: alpha(@fg, 0.10); }
