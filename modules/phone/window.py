@@ -14,7 +14,7 @@ from gi.repository import Gtk, Pango
 
 from services.tether import Tether, link
 from shared.ui import big_value, detail_row, header, meter, page_kwargs, stat_value, switch
-from shared.widgets import flag, text, wrapped
+from shared.widgets import flag, text
 
 STATE = {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}
 DETAIL = {
@@ -44,6 +44,7 @@ class PhonePage(Box):
         self.switch = switch(self.on_switch)
         self.charge = stat_value()
         self.charge_meter = meter("thin")
+        self.charge_meter.show()  # plain Gtk widget; show_all() stops at the no_show_all section above it
         self.battery = detail_row("Battery", self.charge, self.charge_meter)
 
         # now playing: a disc lit while the phone's audio plays here, the track, where it stands
@@ -64,8 +65,7 @@ class PhonePage(Box):
             rows.append(Box(spacing=10, style_classes=("phone-row",), children=[
                 text(icon, "phone-row-icon"), text(title, "phone-row-title", xalign=0), Box(h_expand=True), self.marks[field]]))
         self.shares = Box(orientation="v", spacing=6, children=[header("Shared"), Box(orientation="v", spacing=2, style_classes=("phone-rows",), children=rows)])
-        self.reason = wrapped("", "ui-detail", "phone-reason", chars=36)
-        for widget in (self.battery, self.audio, self.shares, self.reason):
+        for widget in (self.battery, self.audio, self.shares):
             widget.set_no_show_all(True)
 
         super().__init__(**page_kwargs(), children=[
@@ -75,7 +75,6 @@ class PhonePage(Box):
             ]),
             self.audio,
             self.shares,
-            self.reason,
         ])
         tether.subscribe(self.update)
 
@@ -99,10 +98,10 @@ class PhonePage(Box):
             flag(self.charge_meter, "warn", 10 < battery <= 20)
             flag(self.charge_meter, "alert", battery <= 10)
             flag(self.charge, "alert", battery <= 10)
-        self.show_only(self.battery, connected and battery is not None)
+        self.battery.set_visible(connected and battery is not None)
 
         self.update_audio(value)
-        self.show_only(self.audio, connected)
+        self.audio.set_visible(connected)
 
         # tetherd's profiles; switched off, only BlueZ's audio can still be up
         enabled = bool(value.get("enabled"))
@@ -114,11 +113,10 @@ class PhonePage(Box):
             mark.set_text(f"{unread} unread" if ready and field == "map_open" and unread else "󰄬" if ready else "Waiting" if enabled else "Off")
             flag(mark, "ready", ready)
             flag(mark, "count", ready and field == "map_open" and bool(unread))
-        self.show_only(self.shares, connected)
-        # tetherd's own words for a link that is up but not whole (notifications not shared yet, say)
-        partial = connected and bool(profiles) and not all(profiles.get(f) for *_, f in PROFILES)
-        self.reason.set_text(str(profiles.get("link_reason", "")).removeprefix("Connected. ") if partial else "")
-        self.show_only(self.reason, bool(self.reason.get_text()))
+            # why it is still waiting, in tetherd's own words: a diagnosis, so on hover, not on the page
+            reason = profiles.get("ancs_reason" if field == "ancs_ready" else "profile_reason") or profiles.get("link_reason")
+            mark.get_parent().set_tooltip_text(str(reason).removeprefix("Connected. ") if enabled and not ready and reason else None)
+        self.shares.set_visible(connected)
 
     def update_audio(self, value: dict[str, Any]) -> None:
         audio, player = value.get("audio"), value.get("player")
@@ -136,12 +134,6 @@ class PhonePage(Box):
         flag(self.disc, "live", streaming)
         self.codec.set_text(value.get("codec", "") if audio else "")
         self.audio.set_tooltip_text(f"{player['title']} — {player['artist']}" if player and player["artist"] else None)
-
-    @staticmethod
-    def show_only(widget: Gtk.Widget, visible: bool) -> None:
-        widget.set_visible(visible)
-        if visible:
-            widget.show_all()
 
     def on_switch(self, _switch: Gtk.Switch, active: bool) -> bool:
         if not self.syncing:
