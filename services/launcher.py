@@ -22,6 +22,7 @@ from shared.widgets import copy_text, run
 from services import mock
 
 MAX_RESULTS = 7
+FREQUENT = 6  # rows on an empty query
 TERMINAL = "st"
 BROWSER = "chromium"
 SEARCH_URL = "https://www.google.com/search?q="
@@ -332,8 +333,9 @@ class Sources:
 
     def search(self, query: str, app_icon: Callable[[Any], Any], web_icon: Any) -> list[Item]:
         stripped = query.strip()
-        if not stripped:
-            return []
+        if not stripped:  # nothing typed yet: the apps opened most, one Enter away
+            frequent = sorted((app for app in self.apps if self.usage.get(app.name)), key=lambda app: -self.usage[app.name])[:FREQUENT]
+            return [self.item(app, app_icon) for app in frequent]
         if stripped.startswith(">"):
             return commands(stripped[1:])
         if stripped.lower().startswith("c:"):
@@ -350,12 +352,16 @@ class Sources:
         items += power(stripped)  # before apps: a typed power keyword is deliberate, and it asks to confirm
         apps = rank(stripped, self.apps, self.usage)
         exact = bool(items) or any(stripped.lower() in _haystack(app) for app in apps)
-        items += [Item(app.icon, app.name, lambda app=app: self.launch(app), detail=app.detail) if isinstance(app, Site)
-                  else Item(app_icon(app), app.display_name or app.name, lambda app=app: self.launch(app)) for app in apps]
+        items += [self.item(app, app_icon) for app in apps]
         if exact:
             return items
         # only fuzzy guesses (or nothing): the query is probably meant for the web
         return items[:MAX_RESULTS - 1] + [Item(web_icon, f"Search “{stripped}” in Chromium", lambda: run(BROWSER, SEARCH_URL + quote_plus(stripped)))]
+
+    def item(self, app: Any, app_icon: Callable[[Any], Any]) -> Item:
+        if isinstance(app, Site):
+            return Item(app.icon, app.name, lambda: self.launch(app), detail=app.detail)
+        return Item(app_icon(app), app.display_name or app.name, lambda: self.launch(app))
 
     def launch(self, app: Any) -> None:
         if mock.ENABLED:
