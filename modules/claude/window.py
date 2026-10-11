@@ -126,7 +126,9 @@ class ClaudeWindow(BarPanel):
             gauge.set(pct / 100, 1 - remaining / length if remaining else 0)
             gauge.set_tooltip_text(f"Even pace: {round(100 - 100 * remaining / length)}%" if remaining else None)
             resets.set_text(f"{reset_at(limit['resets'], now)} · in {duration(remaining)}" if remaining else "now")
-            left.set_text(pace(pct, remaining, length) if remaining else "")
+            said, over = pace(pct, remaining, length) if remaining else ("", False)
+            left.set_text(said)
+            flag(left, "warn", over)  # orange: at this rate the limit runs out before the window resets
 
         sources = value.get("sources") or []
         rows = []

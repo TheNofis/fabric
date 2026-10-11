@@ -30,10 +30,11 @@ def reset_at(timestamp: int, now: datetime) -> str:
     return moment.strftime("today %H:%M" if moment.date() == now.date() else "%a %H:%M")
 
 
-def pace(pct: int, remaining: int, length: int) -> str:
-    """Usage against even spending over the window: '8% ahead of pace', 'on pace' (within 3), '12% under pace'."""
+def pace(pct: int, remaining: int, length: int) -> tuple[str, bool]:
+    """Usage against even spending over the window -> (text, overspending): '8% over pace' (spending faster
+    than the window lasts: "ahead" read like praise), 'on pace' (within 3), '12% under pace'."""
     gap = round(pct - 100 + 100 * remaining / length)
-    return "on pace" if abs(gap) <= 3 else f"{gap}% ahead of pace" if gap > 0 else f"{-gap}% under pace"
+    return ("on pace" if abs(gap) <= 3 else f"{gap}% over pace" if gap > 0 else f"{-gap}% under pace"), gap > 3
 
 
 def level(limit: dict[str, Any] | None, pct: int) -> str:
@@ -45,5 +46,5 @@ def level(limit: dict[str, Any] | None, pct: int) -> str:
 def check() -> None:
     assert current({"pct": 40, "resets": 1000}, 400) == (40, 600) and current({"pct": 40, "resets": 1000}, 1000) == (0, 0)
     assert [duration(s) for s in (1, 2700, 8040, 108000)] == ["1m", "45m", "2h 14m", "1d 6h"]
-    assert [pace(p, r, 100) for p, r in ((50, 50), (52, 50), (60, 50), (38, 50))] == ["on pace", "on pace", "10% ahead of pace", "12% under pace"]
+    assert [pace(p, r, 100) for p, r in ((50, 50), (52, 50), (60, 50), (38, 50))] == [("on pace", False), ("on pace", False), ("10% over pace", True), ("12% under pace", False)]
     assert [level({"severity": s}, p) for s, p in (("normal", 36), ("warning", 80), ("warning", 0), ("normal", 100), ("critical", 95))] == ["", "warn", "", "alert", "alert"]

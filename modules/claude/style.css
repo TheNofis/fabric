@@ -3,3 +3,4 @@
 .claude-pace { background-color: alpha(white, 0.95); }
 .ui-big.warn, .warn .icon, .warn .value { color: @warning; }
 .ui-big.alert { color: @critical; }
+.ui-stat-value.warn { color: @warning; }
