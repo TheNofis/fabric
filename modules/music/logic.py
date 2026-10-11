@@ -11,7 +11,8 @@ from urllib.parse import unquote, urlparse
 
 def clock(us: float) -> str:
     seconds = int(us // 1_000_000)
-    return f"{seconds // 60}:{seconds % 60:02d}"
+    hours, minutes = seconds // 3600, seconds // 60 % 60
+    return f"{hours}:{minutes:02d}:{seconds % 60:02d}" if hours else f"{minutes}:{seconds % 60:02d}"
 
 
 def local_art_path(value: str) -> str | None:
@@ -37,5 +38,5 @@ def bluez_cover(path: str) -> str:
 
 def check() -> None:
     assert local_art_path("https://example.com/cover.png") is None
-    assert [clock(0), clock(61_500_000), clock(3_600_000_000)] == ["0:00", "1:01", "60:00"]
+    assert [clock(0), clock(61_500_000), clock(3_600_000_000), clock(8_133_000_000)] == ["0:00", "1:01", "1:00:00", "2:15:33"]
     assert bluez_cover("/home/cover.png") == "/home/cover.png"

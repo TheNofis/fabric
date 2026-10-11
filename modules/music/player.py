@@ -151,9 +151,13 @@ class Player(State):
         })
         return False
 
-    def command(self, method: str) -> None:
+    def command(self, method: str, args: GLib.Variant | None = None) -> None:
         if not mock.ENABLED and self.player and self.session:
-            self.session.call(self.player, PATH, PLAYER, method, None, None, Gio.DBusCallFlags.NONE, TIMEOUT, None)
+            self.session.call(self.player, PATH, PLAYER, method, args, None, Gio.DBusCallFlags.NONE, TIMEOUT, None)
+
+    def seek(self, offset: int) -> None:
+        """Move the track by offset µs (MPRIS Seek: no track id needed, unlike SetPosition)."""
+        self.command("Seek", GLib.Variant("(x)", (offset,)))
 
     def play_pause(self) -> None:
         self.command("PlayPause")

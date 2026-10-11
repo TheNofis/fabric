@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
+from fabric.widgets.eventbox import EventBox
 from fabric.widgets.image import Image
 from gi.repository import GdkPixbuf, GLib
 
@@ -52,6 +53,10 @@ class MusicWindow(PopupWindow):
             return lambda *_: action()
 
         self.play.connect("clicked", control(music.play_pause))
+        # a click on the progress bar seeks there
+        seek_area = EventBox(events="button-press", child=self.progress)
+        seek_area.connect("button-press-event", lambda widget, event: self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True)
+        seek_area.set_tooltip_text("Click to seek")
         self.source.connect("clicked", control(music.switch))
         popup = Box(
             orientation="v",
@@ -87,7 +92,7 @@ class MusicWindow(PopupWindow):
                     spacing=6,
                     style_classes=("music-track",),
                     children=[
-                        self.progress,
+                        seek_area,
                         Box(
                             style_classes=("music-track-times",),
                             children=[self.elapsed, Box(h_expand=True), self.duration],
@@ -133,6 +138,12 @@ class MusicWindow(PopupWindow):
         if track_key != self.track_key or playing != self.playing or abs(position - self.position()) > DRIFT_US:
             self.anchor = (position, time.monotonic())
         self.track_key, self.playing = track_key, playing
+        self.draw_position()
+
+    def seek(self, music: Player, fraction: float) -> None:
+        target = min(max(fraction, 0), 1) * self.length
+        music.seek(int(target - self.position()))
+        self.anchor = (target, time.monotonic())  # at once; the player's Seeked confirms
         self.draw_position()
 
     def position(self) -> float:
