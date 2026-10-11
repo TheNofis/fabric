@@ -8,6 +8,8 @@ chip; the open conversation is marked read on the iPhone.
 
 from __future__ import annotations
 
+import zlib
+
 from datetime import datetime
 from typing import Any
 
@@ -36,9 +38,11 @@ def empty(title: str, hint: str = "") -> Box:
 
 
 def avatar(name: str, *classes: str) -> Gtk.Label:
-    """Initials on a neutral disc; a number or a sender without letters gets the person glyph."""
+    """Initials on a disc tinted per person (one of six, by a stable hash of the name), so threads tell
+    apart at a glance; a number or a sender without letters gets the person glyph on a neutral disc."""
     letters = initials(name)
-    label = text(letters or "󰀄", "msg-avatar", *classes, *(() if letters else ("glyph",)))
+    tint = f"tint{zlib.crc32(name.encode()) % 6}" if letters else "glyph"  # crc32: hash() changes every run
+    label = text(letters or "󰀄", "msg-avatar", tint, *classes)
     label.set_valign(Gtk.Align.START)
     return label
 
@@ -407,26 +411,28 @@ class MessagesWindow(FocusPopup):
             if new_day:
                 self.transcript.add(text(day_label(moment, today), "msg-day"))
             if new_day or previous.outgoing != message.outgoing or message.time - previous.time > RUN_GAP:
-                self.transcript.add(self.meta("You" if message.outgoing else name, f"{moment:%H:%M}", message.outgoing))
+                self.transcript.add(self.meta("" if message.outgoing else name, f"{moment:%H:%M}", message.outgoing))
             self.transcript.add(self.bubble(message.body, message.outgoing))
             previous = message
         for item in self.pending.get(thread_id, []):
-            self.transcript.add(self.meta("You", "Not sent" if item["failed"] else "Sending…", True, failed=item["failed"], retry=item))
+            self.transcript.add(self.meta("", "Not sent" if item["failed"] else "Sending…", True, failed=item["failed"], retry=item))
             self.transcript.add(self.bubble(item["body"], True, pending=True))
         if not messages and not self.pending.get(thread_id):
             self.transcript.add(empty("Loading…" if self.loading else "No messages yet"))
         self.transcript.show_all()
 
     def meta(self, who: str, stamp: str, outgoing: bool, failed: bool = False, retry: dict[str, Any] | None = None) -> Box:
-        parts: list[Gtk.Widget] = [text(who, "msg-who"), text(stamp, "msg-stamp", *(("failed",) if failed else ()))]
+        """A run's first line: who and when on the left for them, just when on the right for you."""
+        parts: list[Gtk.Widget] = [*((text(who, "msg-who"),) if who else ()), text(stamp, "msg-stamp", *(("failed",) if failed else ()))]
         if failed and retry is not None:
             parts.append(icon_button("Retry", lambda *_: self.resend(retry), "msg-retry"))
         box = Box(spacing=8, style_classes=("msg-meta",), children=parts)
+        box.set_halign(Gtk.Align.END if outgoing else Gtk.Align.START)
         flag(box, "out", outgoing)
         return box
 
     def bubble(self, body: str, outgoing: bool, pending: bool = False) -> Box:
-        label = wrapped(body, "msg-text", chars=46)
+        label = wrapped(body, "msg-text", chars=34)  # a bubble stops at ~3/4 of the panel, so the sides read apart
         label.set_selectable(True)  # copy a fragment with the mouse
         label.set_can_focus(False)
         parts: list[Gtk.Widget] = [label]
@@ -436,6 +442,7 @@ class MessagesWindow(FocusPopup):
             chip.set_halign(Gtk.Align.START)
             parts.append(chip)
         box = Box(orientation="v", spacing=6, style_classes=("msg-message",), children=parts)
+        box.set_halign(Gtk.Align.END if outgoing else Gtk.Align.START)  # yours on the right, theirs on the left
         flag(box, "out", outgoing)
         flag(box, "pending", pending)
         return box
