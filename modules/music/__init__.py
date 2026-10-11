@@ -18,7 +18,8 @@ class Music(Module):
     action = "toggle-music"
 
     def build(self) -> list[MusicWindow]:
-        return [MusicWindow(self.shell.monitors[0], Player())]
+        self.player = Player()  # the control center's Now Playing reads it too
+        return [MusicWindow(self.shell.monitors[0], self.player)]
 
     @staticmethod
     def check() -> None:

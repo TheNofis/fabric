@@ -4,20 +4,19 @@
 .cc { padding: 0; border-radius: 20px; }
 .cc-home { min-width: 316px; padding: 10px; }
 
-.cc-tile, .cc-module, .cc-row {
+.cc-tile, .cc-module {
   background-color: alpha(@fg, 0.06);
   border-radius: 10px;
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .cc-tile { padding: 10px; -gtk-outline-radius: 10px; }
-.cc-tile:hover, .cc-row:hover { background-color: alpha(@fg, 0.10); }
-.cc-tile:active, .cc-row:active { background-color: alpha(black, 0.25); }
+.cc-tile:hover { background-color: alpha(@fg, 0.10); }
+.cc-tile:active { background-color: alpha(black, 0.25); }
 .cc-module { padding: 10px 10px 8px 12px; }
-.cc-row { padding: 9px 10px 9px 12px; }
 
 .cc-title { color: @fg; font-size: 12px; font-weight: 600; }
 .cc-detail { color: @muted; font-size: 11px; }
-.cc-count, .cc-value { color: @muted; font-size: 11px; font-weight: 500; }
+.cc-value { color: @muted; font-size: 11px; font-weight: 500; }
 .cc-value { min-width: 34px; }
 .cc-value.warn, .cc-detail.warn { color: @warning; }
 
@@ -48,12 +47,17 @@
 .cc-icon.active { color: @bg; background-color: @fg; }
 .cc-module .ui-slider { margin: 0; }
 
+/* Now Playing: the tile's disc, lit while it plays; the controls are the slider rows' round icons */
+.cc-music { padding: 10px; }
+.cc-music.on .cc-music-disc { background-color: @accent_fill; color: white; }
+.cc-music-button { margin: 0; min-width: 30px; min-height: 30px; font-size: 16px; }
+
 /* a module's header is the way into its page: the whole row is the target, the chevron lights up */
 .cc-head { margin: -4px -6px; padding: 4px 6px; border-radius: 6px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-head:hover { background-color: alpha(@fg, 0.06); }
 .cc-head:active { background-color: alpha(black, 0.25); }
 .cc-chevron { color: @muted; font-size: 13px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
-.cc-head:hover .cc-chevron, .cc-row:hover .cc-chevron { color: @fg; }
+.cc-head:hover .cc-chevron { color: @fg; }
 
 /* a page: its title is the way back (macOS Control Center), then the page's own panel layout */
 .cc-page .ui-panel { min-width: 0; padding-top: 6px; }
@@ -61,7 +65,6 @@
 .cc-back-icon { color: @muted; font-size: 15px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-back:hover .cc-back-icon { color: @fg; }
 .cc-page-title { color: @fg; font-size: 15px; font-weight: 600; }
-.cc-row-icon { color: @icon; font-size: 15px; min-width: 18px; }
 
 /* the bar's status cluster: three state glyphs in one target, lit while its panel is open.
    Nerd glyphs differ in width (the speaker is half the bell), so each sits centred in an 18px

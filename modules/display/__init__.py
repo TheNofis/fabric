@@ -12,7 +12,7 @@ class Display(Module):
     name = "display"
 
     def build(self) -> list:
-        state = DisplayState(self.shell.backlight)
+        self.state = state = DisplayState(self.shell.backlight)  # the control center's home shows the preset
         self.pages = [DisplayPage(state, self.shell.backlight) for _ in self.shell.monitors]  # hosted by the control center
         return []
 

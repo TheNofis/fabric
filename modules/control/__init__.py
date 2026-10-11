@@ -1,4 +1,4 @@
-"""Control center from the bar's status cluster: network, Bluetooth, Focus, iPhone, Screen Mirroring, brightness, volume, notifications.
+"""Control center from the bar's status cluster: network, Bluetooth, iPhone, Screen Mirroring, Now Playing, brightness, volume, notifications and Focus.
 It hosts the network, Bluetooth, iPhone, display and sound pages, each a drill-in from its module.
 
     window.py  the panel and its page stack
@@ -23,6 +23,8 @@ class Control(Module):
                 shell.audio,
                 panels["sound"].state,
                 shell.backlight,
+                panels["display"].state,
+                panels["music"].player,
                 shell.mirror,
                 shell.tether,
                 panels["bluetooth"].bluez,

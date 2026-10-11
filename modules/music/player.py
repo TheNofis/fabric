@@ -35,8 +35,10 @@ class Player(State):
         self.subscriptions: list[tuple[Gio.DBusConnection, int]] = []
         self.pending = self.resync = 0
         self.player = ""
+        self.users = 0  # the popup and the control center's Now Playing share one watch
 
     def start(self) -> None:
+        self.users += 1
         if mock.ENABLED:
             self.emit(mock.json_for("music"))
             return
@@ -60,6 +62,9 @@ class Player(State):
         self.refresh()
 
     def stop(self) -> None:
+        self.users = max(self.users - 1, 0)
+        if self.users:
+            return
         for bus, subscription in self.subscriptions:
             bus.signal_unsubscribe(subscription)
         self.subscriptions = []
