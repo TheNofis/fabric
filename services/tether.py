@@ -126,6 +126,13 @@ def _message(item: dict[str, Any]) -> Message:
     return Message(item.get("handle", ""), item.get("body", ""), bool(item.get("outgoing")), bool(item.get("read", True)), item.get("timestamp", 0))
 
 
+def without_echoes(messages: list[Message], window: float = 120) -> list[Message]:
+    """tetherd keeps its own copy of a sent text (handle "local-…", folder outbox) until it gives up on it;
+    once the phone lists the same text in sent, both arrive. Drop the local copy that has a sent twin."""
+    sent = [m for m in messages if m.outgoing and not m.handle.startswith("local-")]
+    return [m for m in messages if not (m.handle.startswith("local-") and any(s.body == m.body and abs(s.time - m.time) <= window for s in sent))]
+
+
 class Tether(State):
     """value: {"threads": [Thread], "online": bool (iPhone linked for messages), "phone": bool | None (the
     Bluetooth link itself, None until tetherd answers), "enabled": bool | None (tetherd keeps the link up;
@@ -247,7 +254,7 @@ class Tether(State):
 
         def parse(result: Any) -> None:
             ok = isinstance(result, dict) and "messages" in result
-            done(sorted((_message(item) for item in result["messages"]), key=lambda m: m.time) if ok else None)
+            done(without_echoes(sorted((_message(item) for item in result["messages"]), key=lambda m: m.time)) if ok else None)
         self._work(lambda: _request({"command": "bt_list_messages", "thread": thread}), parse)
 
     def load_contacts(self) -> None:
@@ -373,4 +380,7 @@ if __name__ == "__main__":
     assert (fields["audio"], fields["codec"], fields["battery"], fields["player"]["title"]) == ("streaming", "AAC", 60, "Song")
     assert bluez_device(objects, "") == ("", BLUEZ_NONE)
     assert bluez_device({phone: {"org.bluez.Device1": {"Address": "9C", "Connected": False}, "org.bluez.Battery1": {"Percentage": 5}}}, "9C") == (phone, BLUEZ_NONE)
+    echo = [Message("1", "hi", True, True, 100), Message("local-100-1", "hi", True, True, 101), Message("local-200-2", "pending", True, True, 200),
+            Message("2", "hi", False, True, 102)]
+    assert [m.handle for m in without_echoes(echo)] == ["1", "local-200-2", "2"]
     print("tether self-check: ok")
