@@ -16,7 +16,7 @@ from typing import Any
 import gi
 
 gi.require_version("GUdev", "1.0")
-from gi.repository import GLib, GUdev
+from gi.repository import Gio, GLib, GUdev
 
 from services.state import PollingState, State
 from services import mock
@@ -218,14 +218,20 @@ class NetworkState(PollingState):
 
 
 class BacklightState(PollingState):
-    """Screen brightness in percent, None without a backlight (desktop monitors).
-    Writes go through elogind's SetBrightness, so no video group or root is needed."""
+    """Screen brightness in percent, None when nothing can dim the screen.
+    A laptop panel goes through elogind's SetBrightness, so no video group or root is needed;
+    without one, a desktop monitor goes through DDC/CI (ddcutil, needs i2c-dev and DDC/CI on in its menu)."""
 
     def __init__(self):
         self.device = Path("/mock/backlight") if mock.ENABLED else next(Path("/sys/class/backlight").glob("*"), None)
         self.max = 100 if mock.ENABLED else int((self.device / "max_brightness").read_text()) if self.device else 0
         self.hold = 0.0
+        self.ddc_busy = False
+        self.ddc_wanted: int | None = None
+        self.ddc_max = 100
         super().__init__()
+        if not mock.ENABLED and not self.device:
+            self.ddc(["getvcp", "10", "--brief"], self.ddc_read)
 
     def tick(self) -> bool:
         # busctl is async: right after set() sysfs still has the old value and would yank the slider back
@@ -237,7 +243,9 @@ class BacklightState(PollingState):
         if mock.ENABLED:
             return self.value if self.value is not None else 72
         if not self.device:
-            return None
+            # ponytail: DDC is read once at startup (each read is ~0.4s on the i2c bus);
+            # a change from the monitor's own buttons shows up after a restart
+            return self.value
         return round(int((self.device / "brightness").read_text()) * 100 / self.max)
 
     def set(self, percent: int) -> None:
@@ -245,12 +253,49 @@ class BacklightState(PollingState):
             self.emit(max(1, min(percent, 100)))
             return
         if not self.device:
+            if self.value is None:
+                return  # no DDC/CI monitor
+            self.ddc_wanted = max(1, min(percent, 100))
+            self.emit(self.ddc_wanted)
+            self.ddc_flush()
             return
         raw = max(1, round(min(percent, 100) * self.max / 100))  # never 0: a black screen is hard to undo
         run("busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
             "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", self.device.name, str(raw))
         self.hold = time.monotonic() + 1
         self.emit(round(raw * 100 / self.max))
+
+    def ddc_flush(self) -> None:
+        """One setvcp at a time: a slider drag sends only the latest value once the bus is free."""
+        if self.ddc_busy or self.ddc_wanted is None:
+            return
+        value, self.ddc_wanted = self.ddc_wanted, None
+        self.ddc(["setvcp", "10", str(round(value * self.ddc_max / 100)), "--noverify"], lambda _out: self.ddc_flush())
+
+    def ddc(self, args: list[str], done) -> None:
+        try:
+            process = Gio.Subprocess.new(["ddcutil", *args], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            return  # ddcutil not installed
+        self.ddc_busy = True
+
+        def finish(process, result):
+            self.ddc_busy = False
+            try:
+                ok, out, _ = process.communicate_utf8_finish(result)
+            except GLib.Error:
+                out = ""
+            done(out if process.get_successful() else "")
+
+        process.communicate_utf8_async(None, None, finish)
+
+    def ddc_read(self, out: str) -> None:
+        # --brief: "VCP 10 C 70 100"
+        parts = out.split()
+        if len(parts) == 5 and parts[2] == "C":
+            self.ddc_max = max(1, int(parts[4]))
+            self.emit(round(int(parts[3]) * 100 / self.ddc_max))
+        self.ddc_flush()
 
 
 class XkbStateRec(ctypes.Structure):
