@@ -11,7 +11,7 @@
   font-size: 14px;
   transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.phone-disc.live { background-color: @accent_fill; color: white; }
+.phone-disc.live { background-color: white; color: @bg; }
 .phone-track { color: @fg; font-size: 12px; font-weight: 600; }
 .phone-track.dim { color: @muted; font-weight: 500; }
 .phone-source { color: @muted; font-size: 11px; }

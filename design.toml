@@ -1,18 +1,23 @@
 # Fabric-shell design tokens.
 
 [color]
-bg = "#1C1C1E"
+bg = "#222428"
 bg_critical = "alpha(#FF453A, 0.28)"
 foreground = "#F5F5F7"
 muted = "alpha(#F5F5F7, 0.64)"
 icon = "alpha(#F5F5F7, 0.85)"
-border = "alpha(white, 0.12)"
-highlight = "alpha(white, 0.14)"  # inset top edge of glass
+border = "alpha(white, 0.16)"
+highlight = "alpha(white, 0.22)"  # inset top edge of glass
 accent = "#0A84FF"
 accent_fill = "#0071E3"  # fills under white text
 critical = "#FF453A"
 critical_fill = "#D93A30"  # fills under white text
 info = "#64D2FF"
+frost_top = "alpha(white, 0.06)"
+frost_bottom = "alpha(white, 0.01)"
+card = "alpha(white, 0.06)"
+card_hover = "alpha(white, 0.10)"
+card_border = "alpha(white, 0.10)"
 menu = "#232325"  # tray menus: opaque, a non-RGBA window cannot be glass
 transparent = "transparent"
 

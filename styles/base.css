@@ -80,3 +80,8 @@ tooltip {
   color: @fg;
 }
 .popup-title { color: @muted; }
+
+/* Frost: every glass surface catches light at its top edge. Modules set only the tint. */
+.island, .popup, .launcher, .music-popup, .notification, .notification-center, .volume-osd, .auth, .dayline, .messages {
+  background-image: linear-gradient(to bottom, @frost_top, @frost_bottom);
+}

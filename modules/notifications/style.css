@@ -41,11 +41,11 @@
 .notification-center-head { padding: 0 8px 8px; }
 .notification-center-head .notification-action { min-width: 36px; min-height: 36px; color: @fg; }
 .notification-center-head .notification-action * { font-size: 17px; }
-.notification-center-time { color: @fg; font-size: 20px; font-weight: 600; }
+.notification-center-time { color: @fg; font-size: 30px; font-weight: 300; letter-spacing: -0.02em; }
 .notification-center-date { color: @muted; font-size: 12px; font-weight: 500; }
 .notification-center scrolledwindow { background-color: transparent; }
 /* Cards share the panel color, so a faint light fill separates them; concentric: 24px - 12px padding. */
-.notification-center .notification { background-color: alpha(white, 0.06); box-shadow: none; border-radius: 12px; }
+.notification-center .notification { background-color: @card; border-color: @card_border; box-shadow: inset 0 1px @highlight; border-radius: 12px; }
 .notification-center .notification.critical { background-color: @bg_critical; }
 
 /* Center header buttons are bare icons with the shared hover fill; DND on (.active) sits in a faint pill. */

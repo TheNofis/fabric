@@ -5,12 +5,14 @@
 .cc-home { min-width: 316px; padding: 10px; }
 
 .cc-tile, .cc-module {
-  background-color: alpha(@fg, 0.06);
+  background-color: @card;
+  border: 1px solid @card_border;
+  box-shadow: inset 0 1px @highlight;
   border-radius: 10px;
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .cc-tile { padding: 10px; -gtk-outline-radius: 10px; }
-.cc-tile:hover { background-color: alpha(@fg, 0.10); }
+.cc-tile:hover { background-color: @card_hover; }
 .cc-tile:active { background-color: alpha(black, 0.25); }
 .cc-module { padding: 10px 10px 8px 12px; }
 
@@ -20,7 +22,7 @@
 .cc-value { min-width: 34px; }
 .cc-value.warn, .cc-detail.warn { color: @warning; }
 
-/* the disc: neutral while off, accent while on (white glyph on it: 4.7:1) */
+/* the disc: neutral while off, white while on (monochrome, the glass's own light) */
 .cc-glyph {
   min-width: 30px;
   min-height: 30px;
@@ -30,13 +32,13 @@
   font-size: 15px;
   transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.cc-tile.on .cc-glyph { background-color: @accent_fill; color: white; }
+.cc-tile.on .cc-glyph { background-color: white; color: @bg; }
 /* still reaching for the phone: the disc is lit at half strength until the link is up */
-.cc-tile.on.pending .cc-glyph { background-color: alpha(@accent_fill, 0.45); }
+.cc-tile.on.pending .cc-glyph { background-color: alpha(white, 0.45); }
 /* a disc that is its own switch (iPhone): it lifts on hover so it reads as the target */
 .cc-disc { padding: 0; border-radius: 999px; }
 .cc-disc:hover .cc-glyph { background-color: alpha(@fg, 0.20); }
-.cc-tile.on .cc-disc:hover .cc-glyph { background-color: @accent; }
+.cc-tile.on .cc-disc:hover .cc-glyph { background-color: alpha(white, 0.85); }
 .cc-disc:active .cc-glyph { background-color: alpha(black, 0.25); }
 
 /* the slider row's icon: mute for sound (sound panel's .sound-mute), plain for display */
@@ -49,7 +51,7 @@
 
 /* Now Playing: the tile's disc, lit while it plays; the controls are the slider rows' round icons */
 .cc-music { padding: 10px; }
-.cc-music.on .cc-music-disc { background-color: @accent_fill; color: white; }
+.cc-music.on .cc-music-disc { background-color: white; color: @bg; }
 .cc-music-button { margin: 0; min-width: 30px; min-height: 30px; font-size: 16px; }
 
 /* a module's header is the way into its page: the whole row is the target, the chevron lights up */
