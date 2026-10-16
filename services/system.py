@@ -51,7 +51,7 @@ class SystemState(PollingState):
     def __init__(self):
         self.viewers = 0  # open sysmon panels: frequencies, load and disk are read only for them
         self.previous_cpu: list[tuple[int, int]] | None = None
-        self.sensors = self.find_sensors()
+        self.sensors, self.average = self.find_sensors()
         self.disk_sensor = next(self.hwmon_inputs("nvme"), None)
         self.frequencies = sorted(Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/scaling_cur_freq"))
         super().__init__({"cpu": 0.0, "cores": [], "used": 0.0, "total": 0.0, "swap_used": 0.0, "swap_total": 0.0, "temp": 0.0,
@@ -85,7 +85,8 @@ class SystemState(PollingState):
                 pass
 
     @staticmethod
-    def find_sensors() -> list[Path]:
+    def find_sensors() -> tuple[list[Path], bool]:
+        """CPU die sensors (averaged) if the driver labels them, else every sensor (hottest wins)."""
         preferred: list[Path] = []
         fallback: list[Path] = []
         for value_file in Path("/sys/class/hwmon").glob("hwmon*/temp*_input"):
@@ -94,8 +95,9 @@ class SystemState(PollingState):
                 label = label_file.read_text().strip().lower()
             except OSError:
                 label = ""
-            (preferred if "package" in label else fallback).append(value_file)
-        return preferred or fallback
+            # Intel coretemp: "Package id 0"; AMD k10temp: "Tccd1".. per die (Tctl runs ~8° hotter, a fan-control value)
+            (preferred if "package" in label or label.startswith("tccd") else fallback).append(value_file)
+        return (preferred, True) if preferred else (fallback, False)
 
     @staticmethod
     def read_number(path: Path) -> float | None:
@@ -106,6 +108,8 @@ class SystemState(PollingState):
 
     def temperature(self) -> float:
         values = [value / 1000 for value in map(self.read_number, self.sensors) if value is not None]
+        if self.average and values:
+            return sum(values) / len(values)
         return max(values, default=0.0)
 
     def read(self) -> dict[str, Any]:
