@@ -37,3 +37,7 @@ ssh = "root@2.27.43.163"
 
 [telebot]
 ssh = "telebot@24dv.ddns.me -p 2122"
+
+
+[dota]
+ssh = "root@dota2.thenofis.ru"
