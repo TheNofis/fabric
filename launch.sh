@@ -28,6 +28,17 @@ if [ -n "${HYPRLAND_INSTANCE_SIGNATURE-}" ]; then
 else
   export GDK_BACKEND=x11
 fi
+# the terminal wears the shell's material: st's background and alpha come from styles/tokens.css,
+# the one place colours are defined (new st windows read them from the X resource database)
+tokens="$root/styles/tokens.css"
+glass=$(sed -n 's/^@define-color glass \(#[0-9A-Fa-f]\{6\}\);.*/\1/p' "$tokens")
+surface=$(sed -n 's/^@define-color surface alpha(@glass, \([0-9.]*\));.*/\1/p' "$tokens")
+if [ -n "$glass" ] && [ -n "$surface" ] && command -v xprop >/dev/null; then
+  # no xrdb here: rebuild the X resource database from ~/.Xresources plus the material, as xrdb -load would
+  db=$({ grep -v '^[[:space:]]*!' "$HOME/.Xresources" 2>/dev/null | grep .
+         printf 'st.background:\t%s\nst.bgUnfocused:\t%s\nst.alpha:\t%s\nst.alphaUnfocused:\t%s\n' "$glass" "$glass" "$surface" "$surface"; })
+  xprop -root -f RESOURCE_MANAGER 8s -set RESOURCE_MANAGER "$db" 2>/dev/null || true
+fi
 # glibc gives every thread its own malloc arena; a few idle threads don't need them
 export MALLOC_ARENA_MAX=2
 exec "$python" "$root/config.py"
