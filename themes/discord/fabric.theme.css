@@ -8,7 +8,8 @@
 
 /* Needs Vencord > Settings > "Enable window transparency" (settings.json "transparent": true) and the
    Hyprland blur rule for vesktop (hypr/conf/rules.lua). Colours mirror styles/tokens.css; change them there
-   first, then here. */
+   first, then here. Installed as a symlink, ~/.config/vesktop/themes/graphite.theme.css -> this file;
+   Vesktop doesn't see edits through it, `touch -h` the link to reload. */
 
 /* ── Tokens: styles/tokens.css, spelled in CSS ─────────────────────────────── */
 :root {
