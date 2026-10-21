@@ -36,7 +36,11 @@
     --fb-info: #64D2FF;
     --fb-ease: cubic-bezier(0.32, 0.72, 0, 1);
     --fb-lift: 0 16px 36px rgb(0 0 0 / 0.45);
-    --fb-guildbar: 52px;
+    --fb-gap: 12px;
+    --fb-topbar: 64px;                          /* the whole top row */
+    --fb-guildbar: 52px;                        /* the server island inside it */
+    --fb-island-left: 78px;                     /* gap + back/forward (54px) + gap */
+    --fb-island-right: 84px;                    /* gap + inbox and help (60px) + gap */
 }
 
 /* ── Discord's palette, remapped. Doubled class beats Discord's own .theme-dark ── */
@@ -257,40 +261,57 @@ time,
     font-variant-numeric: tabular-nums;
 }
 
-/* ── Servers across the top, like the bar's workspaces ──────────────────────── */
-[class*="base__"]:has(> [class*="content__"] nav[class*="guilds__"]) {
+/* ── The top row: one bar like the shell's — history, the server island, inbox ─ */
+/* [← →]  [ servers ……………………………… ]  [inbox ?]  — the island is a pane like the chat page; Discord's
+   centred title repeats the page header, so it goes. */
+[class*="base__"]:not([data-fullscreen="true"]):has(> [class*="content__"] nav[class*="guilds__"]) {
     --custom-guild-list-width: 0px;
-    grid-template-rows: [top] var(--custom-app-top-bar-height) [guildbar] var(--fb-guildbar) [titleBarEnd] min-content [noticeEnd] 1fr [end];
-    grid-template-areas:
-        "titleBar titleBar titleBar"
-        ". . ."
-        "guildsList notice notice"
-        "guildsList channelsList page";
+    grid-template-rows: [top] var(--fb-topbar) [titleBarEnd] min-content [noticeEnd] 1fr [end];
+}
+
+[class*="base__"] > [class*="bar_"] {
+    min-height: var(--fb-topbar);
+    padding-inline: var(--fb-gap);
+    background: transparent !important;
+}
+
+[class*="base__"] > [class*="bar_"] > [class*="title_"] {
+    display: none;
 }
 
 nav[class*="guilds__"] {
+    --custom-guild-list-width: var(--fb-guildbar);  /* the column's width is the island's height */
     position: fixed !important;
-    top: var(--custom-app-top-bar-height);
-    left: 0;
-    width: 100vw !important;
+    top: calc((var(--fb-topbar) - var(--fb-guildbar)) / 2);
+    left: var(--fb-island-left);
+    width: calc(100vw - var(--fb-island-left) - var(--fb-island-right)) !important;
     height: var(--fb-guildbar);
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.04) !important;
     z-index: 3;
 }
 
-/* The wheel only scrolls a column, so the bar stays Discord's own column, turned on its side: rotated
-   -90deg about its corner it runs left to right, the wheel still scrolls it, its left pill lands under
-   each icon and folders open along the bar. The icons turn back +90deg. */
-nav[class*="guilds__"] {
-    --custom-guild-list-width: var(--fb-guildbar);  /* the column's width is the bar's height */
+/* the hairline and the overhead light ride above the icons, so scrolled icons slip under the edge */
+nav[class*="guilds__"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--fb-card-border);
+    border-radius: inherit;
+    box-shadow: inset 0 1px var(--fb-highlight);
+    pointer-events: none;
 }
 
+/* The wheel only scrolls a column, so the island holds Discord's own column, turned on its side: rotated
+   -90deg about its corner it runs left to right, the wheel still scrolls it, its left pill lands on the
+   island's bottom edge and folders open along it. The icons turn back +90deg. */
 nav[class*="guilds__"] [class*="scroller_"] {
     position: absolute !important;
     top: 0;
     left: 0;
     width: var(--fb-guildbar) !important;
-    height: 100vw !important;
-    padding: 10px 0 !important;
+    height: calc(100vw - var(--fb-island-left) - var(--fb-island-right)) !important;
+    padding: 6px 0 !important;
     transform-origin: 0 0;
     transform: translateY(var(--fb-guildbar)) rotate(-90deg);
     scrollbar-width: none;
@@ -301,7 +322,16 @@ nav[class*="guilds__"] [class*="folderHeader_"] {
     transform: rotate(90deg);
 }
 
+/* the pill: whole, 3px, between the icon and the island's edge (+x in the column is up on screen) */
+nav[class*="guilds__"] [class*="listItem_"] > [class*="wrapper_"][class*="overlay_"] {
+    overflow: visible;
+    transform: translateX(2px);
+}
+
 nav[class*="guilds__"] [class*="listItem_"] > [class*="wrapper_"][class*="overlay_"] [class*="item_"] {
+    margin: 0;
+    width: 3px;
+    border-radius: 999px;
     background: var(--fb-fg) !important;
 }
 
@@ -336,11 +366,6 @@ nav[class*="guilds__"] [class*="circleIconButton_"]:hover {
 
 [class*="base__"][data-fullscreen="true"] nav[class*="guilds__"] {
     display: none !important;
-}
-
-/* ── Title bar: text on the glass ───────────────────────────────────────────── */
-[class*="bar_"][class*="theme-dark"] {
-    background: transparent !important;
 }
 
 /* ── Channel list: rows on the glass, the shell's row language ─────────────── */
