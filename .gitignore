@@ -2,3 +2,12 @@
 __pycache__/
 nohup.out
 graphify-out/
+.agent/
+.agents/
+.claude/
+.codex/
+.gemini/
+.grok/
+.opencode/
+.impeccable/
+
