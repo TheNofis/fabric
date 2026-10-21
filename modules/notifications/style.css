@@ -1,8 +1,5 @@
 .notification-stack { padding: 0; }
 .notification, .notification-center {
-  border: 1px solid @border;
-  box-shadow: inset 0 1px @highlight;
-  background-color: @bg_panel;
   border-radius: 18px;
   padding: 11px 14px;
   color: @fg;

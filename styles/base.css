@@ -16,19 +16,24 @@ button { outline: 2px solid alpha(@accent, 0.6); outline-offset: 1px; -gtk-outli
    instantly and the release eases back, so a click feels physical instead of laggy. */
 button:active { transition-duration: 0ms; }
 tooltip {
-  background-color: @bg_panel;
-  border: 1px solid @border;
   color: @fg;
   border-radius: 8px;
   padding: 4px 9px;
   font-size: 12px;
 }
+/* One surface for the bar and every widget, painted here from the tokens (styles/tokens.css). Modules set only
+   shape and spacing, never paint. */
+tooltip, .island, .popup, .launcher, .music-popup, .notification, .notification-center, .volume-osd, .auth, .dayline, .messages {
+  background-color: @surface;
+  border: 1px solid @edge;
+  box-shadow: inset 0 1px @highlight;
+  color: @fg;
+}
+
 #bar { padding: 5px 30px 0; }
 
+
 .island {
-  background-color: @bg_bar;
-  border: 1px solid @border;
-  box-shadow: inset 0 1px @highlight;
   border-radius: 12px;
   padding: 0 16px;
   color: @fg;
@@ -72,16 +77,9 @@ tooltip {
 .ws.urgent { color: white; background-color: @critical_fill; }
 
 .popup {
-  border: 1px solid @border;
-  box-shadow: inset 0 1px @highlight;
-  background-color: @bg_panel;
   border-radius: 18px;
   padding: 14px 16px;
   color: @fg;
 }
 .popup-title { color: @muted; }
 
-/* Frost: every glass surface catches light at its top edge. Modules set only the tint. */
-.island, .popup, .launcher, .music-popup, .notification, .notification-center, .volume-osd, .auth, .dayline, .messages {
-  background-image: linear-gradient(to bottom, @frost_top, @frost_bottom);
-}

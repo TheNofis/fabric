@@ -1,24 +1,30 @@
-/* Runtime GTK color projection of design.toml. */
-/* One base background, two glass levels: the bar and every other panel (popups, launcher, OSD, notifications). */
-@define-color bg #1C1C1E;  /* Nautilus's window tint: the shell and the file manager are one glass */
-@define-color bg_bar alpha(@bg, 0.04);  /* Nautilus's file view: the compositor blur, next to no tint; Hyprland blurs above ignore_alpha 0.02 */
-@define-color bg_panel alpha(@bg, 0.04);  /* the same glass as the bar */
+/* The one source of truth for every colour in the shell AND the terminal: launch.sh feeds
+   @glass/@surface to st (st.background, st.alpha), nothing else defines a colour. */
+/* One material for everything: bar islands, every widget and the terminal windows. A light gray
+   tint lifts the glass above a dark wallpaper, as macOS's does; the blur's vibrancy
+   (Hyprland look.lua) keeps the wallpaper's hue showing through. */
+@define-color bg #1C1C1E;  /* graphite: text on light fills (caps), the sysmon tooltip */
+@define-color glass #636366;  /* Apple systemGray2 (dark) */
+@define-color surface alpha(@glass, 0.16);  /* fill of every surface: bar, widgets, tooltips, terminal */
 @define-color bg_critical alpha(#FF453A, 0.28);
 @define-color fg #F5F5F7;
 @define-color muted alpha(#F5F5F7, 0.64);
 @define-color icon alpha(#F5F5F7, 0.85);
-@define-color border alpha(white, 0.16);
-@define-color highlight alpha(white, 0.22);
+@define-color border alpha(white, 0.10);  /* hairlines inside a surface: inputs, checks */
+@define-color edge alpha(white, 0.12);  /* 1px outline of every surface */
+@define-color highlight alpha(white, 0.07);  /* inset top line: light falls from above */
 @define-color accent #0A84FF;
 @define-color accent_fill #0071E3;  /* fills under white text: 4.7:1 */
 @define-color critical #FF453A;
 @define-color critical_fill #D93A30;  /* fills under white text: 4.6:1 */
 @define-color info #64D2FF;
-@define-color warning #FF9F0A;  /* Apple orange: flagged reminders */
-/* frost: light falls from the top of every glass surface */
-@define-color frost_top alpha(white, 0.06);
-@define-color frost_bottom alpha(white, 0.01);
+@define-color warning #FF9F0A;  /* Apple orange: flagged reminders, warm light */
+@define-color green #30D158;
+@define-color purple #BF5AF2;
+@define-color pink #FF375F;
+@define-color menu #232325;  /* tray menus: opaque, a non-RGBA window cannot be glass */
+@define-color scrim alpha(black, 0.35);  /* lock screen over the wallpaper */
 /* cards: a second, lighter pane of glass inside a panel */
 @define-color card alpha(white, 0.06);
 @define-color card_hover alpha(white, 0.10);
-@define-color card_border alpha(white, 0.10);
+@define-color card_border alpha(white, 0.08);

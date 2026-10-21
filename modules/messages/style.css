@@ -3,9 +3,6 @@
    transcript is iMessage's: your words in accent bubbles on the right, theirs in quiet ones on the
    left, a meta line (time, and who for them) opening each run. */
 .messages {
-  border: 1px solid @border;
-  box-shadow: inset 0 1px @highlight;
-  background-color: @bg_panel;
   border-radius: 20px;
   color: @fg;
 }
@@ -52,12 +49,12 @@
 .msg-avatar { min-width: 38px; min-height: 38px; border-radius: 999px; background-color: alpha(@fg, 0.12); color: alpha(@fg, 0.85); font-size: 13px; font-weight: 600; }
 .msg-avatar.glyph { color: @muted; font-size: 18px; }
 /* per-person tints: Apple's palette, dimmed so the discs stay quieter than the text beside them */
-.msg-avatar.tint0 { background-color: alpha(#0A84FF, 0.32); color: white; }
-.msg-avatar.tint1 { background-color: alpha(#30D158, 0.30); color: white; }
-.msg-avatar.tint2 { background-color: alpha(#FF9F0A, 0.32); color: white; }
-.msg-avatar.tint3 { background-color: alpha(#BF5AF2, 0.32); color: white; }
-.msg-avatar.tint4 { background-color: alpha(#FF375F, 0.30); color: white; }
-.msg-avatar.tint5 { background-color: alpha(#64D2FF, 0.30); color: white; }
+.msg-avatar.tint0 { background-color: alpha(@accent, 0.32); color: white; }
+.msg-avatar.tint1 { background-color: alpha(@green, 0.30); color: white; }
+.msg-avatar.tint2 { background-color: alpha(@warning, 0.32); color: white; }
+.msg-avatar.tint3 { background-color: alpha(@purple, 0.32); color: white; }
+.msg-avatar.tint4 { background-color: alpha(@pink, 0.30); color: white; }
+.msg-avatar.tint5 { background-color: alpha(@info, 0.30); color: white; }
 .msg-avatar.small { min-width: 32px; min-height: 32px; font-size: 12px; }
 .msg-avatar.small.glyph { font-size: 16px; }
 .msg-name { color: @fg; font-size: 13px; font-weight: 500; }

@@ -15,7 +15,7 @@
 
 /* Tray menus (dbusmenu): a solid panel, picom rounds the window (non-RGBA, so no glass);
    the hovered row is a neutral fill, like the launcher's selected row. */
-menu { background-color: #232325; border: 1px solid @border; border-radius: 10px; padding: 5px; color: @fg; }
+menu { background-color: @menu; border: 1px solid @edge; box-shadow: inset 0 1px @highlight; border-radius: 10px; padding: 5px; color: @fg; }
 menuitem { min-height: 22px; padding: 0 10px; border-radius: 6px; }
 menuitem:hover { background-color: alpha(@fg, 0.12); color: @fg; }
 menuitem:disabled { color: alpha(@fg, 0.35); }
