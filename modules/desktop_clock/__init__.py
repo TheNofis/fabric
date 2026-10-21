@@ -9,8 +9,8 @@ from gi.repository import GLib
 
 from modules.base import Module
 from services.monitors import Monitor
-from shared.widgets import flag, text
-from shared.window import Centered, MonitorWindow
+from shared.widgets import text
+from shared.window import MonitorWindow
 
 
 class DesktopClock(Module):
@@ -27,8 +27,6 @@ class DesktopClock(Module):
             return False
 
         tick()
-        # a centred popup lands right over the digits: under its glass they'd show through the text
-        Centered.watchers.append(lambda shown: [window.step_aside(shown) for window in windows])
         return windows
 
 
@@ -43,9 +41,6 @@ class ClockWindow(MonitorWindow):
                          size=(monitor.width, monitor.height),  # Fabric's X11 geometry has no "center": fill and centre the box
                          child=Box(orientation="v", h_align="center", v_align="center", style_classes=("desktop-clock",), children=[self.time, self.date]))
         self.connect("map-event", lambda *_: self.get_window().lower())
-
-    def step_aside(self, away: bool) -> None:
-        flag(self.get_child(), "away", away)
 
     def update(self) -> None:
         now = datetime.now()

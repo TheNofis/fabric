@@ -333,10 +333,9 @@ class PopupWindow(MonitorWindow):
 
 class Centered:
     """Popups in the middle of the screen (launcher, Dayline, Messages, music): one at a time, so they
-    never pile up, and watchers (the wallpaper clock) hear whether any is open."""
+    never pile up."""
 
     windows: list[PopupWindow] = []
-    watchers: list[Callable[[bool], Any]] = []
 
     @classmethod
     def add(cls, window: PopupWindow) -> None:
@@ -344,17 +343,9 @@ class Centered:
             for other in cls.windows:
                 if other is not window:
                     other.hide()
-            cls.notify()
 
         cls.windows.append(window)
         window.connect("show", shown)
-        window.connect("hide", lambda *_: cls.notify())
-
-    @classmethod
-    def notify(cls) -> None:
-        shown = any(window.get_visible() for window in cls.windows)
-        for watcher in cls.watchers:
-            watcher(shown)
 
 
 class FocusPopup(PopupWindow):

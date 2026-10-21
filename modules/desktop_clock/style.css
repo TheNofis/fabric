@@ -6,6 +6,3 @@
 }
 .desktop-clock-time { font-size: 160px; }
 .desktop-clock-date { font-size: 40px; margin-top: 160px; }  /* the blank line conky had between them */
-/* steps aside while a centred popup (launcher, Dayline, Messages, music) sits over it */
-.desktop-clock { transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
-.desktop-clock.away { opacity: 0; }
