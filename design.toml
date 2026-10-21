@@ -1,7 +1,7 @@
 # Fabric-shell design tokens.
 
 [color]
-bg = "#222428"
+bg = "#1C1C1E"  # Nautilus's window tint (~/.config/gtk-4.0/gtk.css): the shell and the file manager are one glass
 bg_critical = "alpha(#FF453A, 0.28)"
 foreground = "#F5F5F7"
 muted = "alpha(#F5F5F7, 0.64)"
@@ -22,8 +22,8 @@ menu = "#232325"  # tray menus: opaque, a non-RGBA window cannot be glass
 transparent = "transparent"
 
 [opacity]
-bar = 0.55    # bg_bar = alpha(bg, bar); 0.55 is the glass cap: muted 2.4:1 / fg 3.5:1 over a white wallpaper (3:1 needs 0.65)
-panel = 0.55  # muted 4.5:1 over a mid-grey wallpaper; bg_panel = alpha(bg, panel): popups, launcher, OSD, notifications, tooltips
+bar = 0.04    # bg_bar = alpha(bg, bar); Nautilus's file view: the compositor blur (Hyprland size 6) and next to no tint (measured 0-0.05)
+panel = 0.04  # same glass as the bar; bg_panel = alpha(bg, panel): popups, launcher, OSD, notifications, tooltips
 hover = 0.10
 active = 0.12
 track = 0.30
