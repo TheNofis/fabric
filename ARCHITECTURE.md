@@ -63,6 +63,7 @@ launch.sh
 scripts/                                 PipeWire, nmcli, GPU, голос → JSON-строки
 style.css                                порядок @import = каскад: styles/{tokens,ui,base}.css, modules/*/style.css, styles/buttons.css
 design.toml, styles/tokens.css           токены визуальной системы
+themes/                                  темы приложений в палитре шелла: discord/ (Vesktop), telegram/
 sites.toml                               сайты для лаунчера
 ```
 
@@ -222,6 +223,9 @@ styles/
   tokens.css                    palette, radius, spacing, typography
   ui.css                        UI-кит: классы .ui-*
   base.css, buttons.css         рамка шелла и общие кнопки (стили модулей — в их папках)
+themes/                         не GTK: приложения в палитре styles/tokens.css, цвета переписаны вручную
+  discord/fabric.theme.css      тема Vencord; ~/.config/vesktop/themes/graphite.theme.css — симлинк на неё
+  telegram/                     colors.tdesktop-theme + background.png; build.sh пакует fabric.tdesktop-theme
 tests/
   test_state.py, test_scripts.py
 ```
