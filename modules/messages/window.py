@@ -115,7 +115,7 @@ class MessagesWindow(FocusPopup):
         self.pages.add_named(thread_page, "thread")
         panel = Box(orientation="v", style_classes=("messages",), children=[self.pages])
         panel.set_size_request(480, 680)  # fixed: pushing a conversation never resizes the window
-        super().__init__(monitor, "messages", "t", panel, drop=6)
+        super().__init__(monitor, "fabric-messages", "t", panel, drop=6)
         self.connect("show", lambda *_: self.on_open())
         tether.subscribe(lambda *_: self.on_tether())
         tether.changed.append(self.reload_thread)

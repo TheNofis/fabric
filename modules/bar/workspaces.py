@@ -1,4 +1,5 @@
-"""i3 workspaces over the IPC socket, in-process: no i3-msg/jq per event.
+"""Workspaces over the compositor's IPC socket, in-process: no i3-msg/hyprctl/jq per event.
+Hyprland under Hyprland (services/hyprland.py), i3 otherwise.
 
 Fabric's own I3 service subscribes to every event (each window title change wakes it), so this
 subscribes to workspace and output only.
@@ -15,7 +16,7 @@ from typing import Any
 
 from gi.repository import GLib
 
-from services import mock
+from services import hyprland, mock
 from services.state import State
 
 HEADER = struct.Struct("<6sII")  # "i3-ipc", payload length, message type
@@ -37,7 +38,50 @@ def socket_path() -> str:
     return os.environ.get("I3SOCK") or subprocess.run(["i3", "--get-socketpath"], capture_output=True, text=True).stdout.strip()
 
 
-class Workspaces(State):
+def hyprland_workspaces(workspaces: list[dict[str, Any]], monitors: list[dict[str, Any]], urgent: set[int]) -> list[dict[str, Any]]:
+    """Hyprland's lists in the i3 shape the bar reads; special workspaces (negative ids) are left out."""
+    shown = {m["activeWorkspace"]["id"] for m in monitors}
+    focused = next((m["activeWorkspace"]["id"] for m in monitors if m.get("focused")), None)
+    return [
+        {"name": w["name"], "focused": w["id"] == focused, "visible": w["id"] in shown,
+         "urgent": w["id"] in urgent and w["id"] != focused, "output": w["monitor"]}
+        for w in sorted(workspaces, key=lambda w: w["id"]) if w["id"] > 0
+    ]
+
+
+class HyprlandWorkspaces(State):
+    """Same value as Workspaces, read whole on every workspace/monitor event from socket2."""
+
+    def __init__(self):
+        super().__init__([])
+        self.urgent: set[int] = set()
+        hyprland.Events.subscribe(self.on_event)
+
+    def on_event(self, event: str, data: str) -> None:
+        if event == "urgent":
+            address = "0x" + data.removeprefix("0x")
+            client = next((c for c in hyprland.query("clients") or [] if c.get("address") == address), None)
+            if client:
+                self.urgent.add(client["workspace"]["id"])
+        elif not (event == "reconnect" or "workspace" in event or "mon" in event or event == "activespecial"):
+            return
+        workspaces, monitors = hyprland.query("workspaces"), hyprland.query("monitors")
+        if workspaces is None or monitors is None:
+            return
+        self.urgent -= {m["activeWorkspace"]["id"] for m in monitors if m.get("focused")}  # seen: no longer urgent
+        self.emit(hyprland_workspaces(workspaces, monitors, self.urgent))
+
+
+def focus(workspace: str) -> None:
+    """Switch to a workspace by name (a bar button) or step to prev/next on this output (scroll)."""
+    if hyprland.ACTIVE:
+        target = {"prev_on_output": "m-1", "next_on_output": "m+1"}.get(workspace, f"name:{workspace}")
+        hyprland.dispatch(f"hl.dsp.focus({{ workspace = {hyprland.lua_string(target)} }})")
+    else:
+        subprocess.Popen(["i3-msg", "-q", "workspace", workspace], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class I3Workspaces(State):
     """value: [{name, focused, visible, urgent, output}], again on every workspace/output event.
     Reconnects every 2 s while i3 is gone (i3 restart)."""
 
@@ -83,3 +127,7 @@ class Workspaces(State):
         query = self.sockets[1]
         query.sendall(message(GET_WORKSPACES))
         self.emit([{key: workspace.get(key) for key in KEYS} for workspace in json.loads(receive(query))])
+
+
+def Workspaces() -> State:  # noqa: N802 - stands in for the class the bar module builds
+    return HyprlandWorkspaces() if hyprland.ACTIVE and not mock.ENABLED else I3Workspaces()

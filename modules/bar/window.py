@@ -13,6 +13,7 @@ from fabric.widgets.label import Label
 from fabric.system_tray.widgets import get_tray_watcher
 from gi.repository import Gdk, GLib, Gtk
 
+from modules.bar.workspaces import focus
 from services import mock
 from services.monitors import Monitor
 from services.state import JsonState, State
@@ -54,9 +55,7 @@ class WorkspacesView(EventBox):
                 Button(
                     label=name,
                     style_classes=classes,
-                    on_clicked=lambda _button, workspace_name=name: run(
-                        "i3-msg", "-q", "workspace", workspace_name
-                    ),
+                    on_clicked=lambda _button, workspace_name=name: focus(workspace_name),
                 )
             )
         self.buttons.children = buttons
@@ -65,7 +64,7 @@ class WorkspacesView(EventBox):
     @staticmethod
     def on_scroll(_widget: Gtk.Widget, event: Gdk.EventScroll) -> bool:
         command = "prev_on_output" if scroll_up(event) else "next_on_output"
-        run("i3-msg", "-q", "workspace", command)
+        focus(command)
         return True
 
 class Tray(Box):

@@ -139,7 +139,7 @@ class DaylineWindow(FocusPopup):
                 ]),
             ]),
         ])
-        super().__init__(monitor, "dayline", "c", panel, drop=6, width=700)
+        super().__init__(monitor, "fabric-dayline", "c", panel, drop=6, width=700)
         self.add_events(Gdk.EventMask.SCROLL_MASK)
         self.connect("scroll-event", self.on_scroll)  # the notes list scrolls itself first
         self.connect("show", lambda *_: self.open())

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import ctypes
 import ctypes.util
 import math
@@ -9,21 +10,45 @@ from collections.abc import Callable
 from typing import Any
 
 import cairo
-from fabric.widgets.x11 import X11Window
+from fabric.utils.helpers import extract_css_values
 from gi.repository import Gdk, GLib, Gtk
 
-from services.monitors import Monitor
+from services import hyprland
+from services.monitors import Monitor, read_monitors
 from shared.constants import CONTENT_GAP, POPUP_TOP
 
-_xlib = ctypes.CDLL(ctypes.util.find_library("X11"))
-_xext = ctypes.CDLL(ctypes.util.find_library("Xext"))
-_xlib.XOpenDisplay.restype = ctypes.c_void_p
-_xlib.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.POINTER(ctypes.c_ulong)] * 2 + [ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)), ctypes.POINTER(ctypes.c_uint)]
-_xlib.XFree.argtypes = [ctypes.c_void_p]
-_xlib.XFlush.argtypes = [ctypes.c_void_p]
-_xlib.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
-_xext.XShapeCombineShape.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
-_display = _xlib.XOpenDisplay(None)
+WAYLAND = hyprland.ACTIVE
+
+if WAYLAND:
+    from fabric.core.service import Property
+
+    # PyGObject 3.5x hands GtkLayerShell's enums (no GType) over as Python IntEnums, and GObject.Property
+    # rejects those as a type; Fabric (@285439d, same on main) passes int subclasses straight through, so
+    # fabric.widgets.wayland fails at import. Register them as `object`, like Fabric does every other
+    # non-primitive type: the setters take "top"/"exclusive" strings, which an int property would refuse.
+    _property_init = Property.__init__
+
+    def _int_enum_property(self: Property, type: Any, *args: Any, **kwargs: Any) -> None:
+        if isinstance(type, builtins.type) and issubclass(type, int) and type not in (int, bool):
+            type = object
+            kwargs.pop("default_value", None)  # object properties take no default
+        _property_init(self, type, *args, **kwargs)
+
+    Property.__init__ = _int_enum_property
+    from fabric.widgets.wayland import WaylandWindow as _Base
+    from gi.repository import GtkLayerShell
+else:
+    from fabric.widgets.x11 import X11Window as _Base
+
+    _xlib = ctypes.CDLL(ctypes.util.find_library("X11"))
+    _xext = ctypes.CDLL(ctypes.util.find_library("Xext"))
+    _xlib.XOpenDisplay.restype = ctypes.c_void_p
+    _xlib.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.POINTER(ctypes.c_ulong)] * 2 + [ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)), ctypes.POINTER(ctypes.c_uint)]
+    _xlib.XFree.argtypes = [ctypes.c_void_p]
+    _xlib.XFlush.argtypes = [ctypes.c_void_p]
+    _xlib.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+    _xext.XShapeCombineShape.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
+    _display = _xlib.XOpenDisplay(None)
 
 
 def _copy_shape_to_frame(xid: int) -> None:
@@ -39,10 +64,81 @@ def _copy_shape_to_frame(xid: int) -> None:
         _xlib.XFlush(_display)
 
 
-class MonitorWindow(X11Window):
+# X11Window geometry -> layer-shell anchor edges ("center" anchors none)
+ANCHORS = {
+    "top": "top", "top-left": "top left", "top-right": "top right", "bottom": "bottom",
+    "bottom-left": "bottom left", "bottom-right": "bottom right", "left": "left", "right": "right", "center": "",
+}
+
+
+def layer_kwargs(monitor: Monitor, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """X11Window kwargs (geometry, margin, size, type_hint, layer) as WaylandWindow ones.
+
+    X11Window places the window at its geometry point shifted by (right - left, top - bottom) margin;
+    layer-shell pushes each anchored edge inwards by its margin. A full-width (or full-size) window
+    anchors both opposite edges instead, so it follows the output.
+    """
+    kwargs = dict(kwargs)
+    geometry = kwargs.pop("geometry", "top")
+    margin = kwargs.pop("margin", (0, 0, 0, 0))
+    top, right, bottom, left = extract_css_values(margin) if isinstance(margin, str) else margin
+    dx, dy = right - left, top - bottom
+    edges = set(ANCHORS[geometry].split())
+    width, height = kwargs.get("size") or (-1, -1)
+    if width == monitor.width:
+        edges |= {"left", "right"}
+        width = -1
+    if height == monitor.height:
+        edges |= {"top", "bottom"}
+        height = -1
+    kwargs["size"] = (width, height)
+    hint = kwargs.pop("type_hint", None)
+    kwargs.pop("type", None)  # GTK popup windows can't become layer surfaces
+    kwargs.pop("focusable", None)  # keyboard_mode "none" until a dismissible popup takes it (PopupWindow._grab)
+    kwargs["anchor"] = " ".join(sorted(edges))
+    kwargs["margin"] = (
+        dy if "top" in edges and "bottom" not in edges else 0,
+        -dx if "right" in edges and "left" not in edges else 0,
+        -dy if "bottom" in edges and "top" not in edges else 0,
+        dx if "left" in edges and "right" not in edges else 0,
+    )
+    # the bar reserves its strip; the wallpaper clock sits under windows; everything else floats over them
+    kwargs["layer"] = "top" if hint == "dock" else "bottom" if kwargs.get("layer") == "bottom" else "overlay"
+    kwargs["exclusivity"] = "auto" if hint == "dock" else "none"
+    return kwargs
+
+
+def gdk_monitor(monitor: Monitor) -> Gdk.Monitor | None:
+    display = Gdk.Display.get_default()
+    for index in range(display.get_n_monitors()):
+        geometry = display.get_monitor(index).get_geometry()
+        if (geometry.x, geometry.y) == (monitor.x, monitor.y):
+            return display.get_monitor(index)
+    return None
+
+
+class MonitorWindow(_Base):
+    # a plain attribute: shadows WaylandWindow's `monitor` property (a Gdk index), every window reads ours
+    monitor: Monitor | None = None
+
     def __init__(self, monitor: Monitor, **kwargs: Any):
         self.monitor = monitor
-        super().__init__(**kwargs)
+        if not WAYLAND:
+            super().__init__(**kwargs)
+            return
+        visible = kwargs.pop("visible", True)
+        layer = layer_kwargs(monitor, kwargs)
+        super().__init__(**{**layer, "visible": False})
+        # Fabric's Window takes `size` as a default size, which X11 honours and layer-shell ignores (it sizes
+        # the surface to the child): make it the minimum, as it acts on X11 (-1 keeps the natural size)
+        self.set_size_request(*layer["size"])
+        if layer["exclusivity"] == "none":
+            # -1: margins count from the output's edge, like X11 coordinates, not from below the bar's zone
+            GtkLayerShell.set_exclusive_zone(self, -1)
+        if output := gdk_monitor(monitor):
+            GtkLayerShell.set_monitor(self, output)
+        if visible:
+            self.show()
 
     def clip_to(self, radius: int, *watch: Gtk.Widget, parts: Callable[[], list[Gtk.Widget]] | None = None) -> None:
         """Shape the window to rounded panels so picom blurs only behind them.
@@ -51,6 +147,8 @@ class MonitorWindow(X11Window):
         they change at runtime (e.g. notification cards); watch widgets trigger a reshape.
         """
 
+        if WAYLAND:
+            return  # Hyprland blurs layer surfaces by alpha (layer rule ignore_alpha), no shape needed
         shaped: list[tuple[int, int, int, int]] = []
 
         def reshape(*_: Any, force: bool = False) -> None:
@@ -91,7 +189,9 @@ class MonitorWindow(X11Window):
 
     def take_focus(self) -> None:
         """Give the window X input focus: override-redirect popups never get it from i3,
-        and without it GTK entries ignore typed keys."""
+        and without it GTK entries ignore typed keys. Layer-shell: the keyboard mode does it."""
+        if WAYLAND:
+            return
         window = self.get_window()
         if window is not None:
             _xlib.XSetInputFocus(_display, window.get_xid(), 1, 0)  # RevertToPointerRoot, CurrentTime
@@ -138,6 +238,10 @@ class PopupWindow(MonitorWindow):
     def __init__(self, monitor: Monitor, dismissible: bool = False, hotkey: str | None = None, **kwargs: Any):
         super().__init__(monitor, **{"type": "popup", "type_hint": "dialog", "visible": False, **kwargs})
         self.hotkey = Gdk.keyval_from_name(hotkey) if hotkey else None
+        if dismissible and WAYLAND:
+            # set before mapping: Hyprland hands an on-demand layer the keyboard when it maps, and unlike an
+            # exclusive one it doesn't take the pointer too (an exclusive layer gets every click, the backdrop none)
+            self.keyboard_mode = "on-demand"
         if dismissible:
             self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
             self.connect("map-event", lambda *_: self._grab())
@@ -151,6 +255,16 @@ class PopupWindow(MonitorWindow):
         return self.get_display().get_default_seat()
 
     def _grab(self, attempts: int = 50) -> bool:
+        if WAYLAND:
+            # no global grabs on Wayland: the holder takes the keyboard exclusively, a backdrop under it
+            # catches clicks outside (the bar sits above the backdrop, so its slots still work)
+            if not self.get_visible():
+                return False
+            if self in PopupWindow.grabbed:
+                PopupWindow.grabbed.remove(self)
+            PopupWindow.grabbed.append(self)
+            Backdrop.show_all_monitors()
+            return False
         # owner_events=True: events for our own windows are delivered normally,
         # everything else is reported to this window.
         # Fails with ALREADY_GRABBED while i3 still holds the opening hotkey or the bar
@@ -173,6 +287,16 @@ class PopupWindow(MonitorWindow):
             return
         holder = PopupWindow.grabbed[-1] is self
         PopupWindow.grabbed.remove(self)
+        if WAYLAND:
+            if not PopupWindow.grabbed:
+                Backdrop.hide_all_monitors()
+            elif holder:
+                # Hyprland refocuses the last window when the top popup unmaps. A switch to exclusive and back
+                # hands the keyboard to the popup below (two commits: one frame apart, or they merge into none)
+                below = PopupWindow.grabbed[-1]
+                below.keyboard_mode = "exclusive"
+                GLib.timeout_add(50, lambda: setattr(below, "keyboard_mode", "on-demand") or False)
+            return
         if holder:
             self._seat().ungrab()
             if PopupWindow.grabbed:
@@ -271,5 +395,41 @@ class BarPanel(PopupWindow):
         width = self.get_child().get_preferred_width()[1]
         # 16px = .popup side padding, so the panel's content lines up with the slot's
         x = min(max(x - 16, CONTENT_GAP), self.monitor.width - width - CONTENT_GAP)
-        self.margin = (POPUP_TOP, x, 0, 0)  # Fabric: x offset = right - left margin
+        # Fabric X11: x offset = right - left margin; layer-shell: the left edge's margin
+        self.margin = (POPUP_TOP, 0, 0, x) if WAYLAND else (POPUP_TOP, x, 0, 0)
         self.show_all()
+
+
+class Backdrop:
+    """Layer-shell stand-in for the X pointer grab: a transparent full-output surface under the open
+    dismissible popups. A click on it is a click outside: the holder closes (unless it's a password prompt)."""
+
+    windows: list[Any] = []
+
+    @classmethod
+    def show_all_monitors(cls) -> None:
+        if not cls.windows:
+            from fabric.widgets.wayland import WaylandWindow
+
+            for monitor in read_monitors():
+                # "top" with no exclusive zone: laid out inside the bar's reserved strip, so the bar stays clickable
+                window = WaylandWindow(title="fabric-backdrop", layer="top", anchor="top bottom left right",
+                                       exclusivity="none", keyboard_mode="none", visible=False, child=Gtk.Box())
+                if output := gdk_monitor(monitor):
+                    GtkLayerShell.set_monitor(window, output)
+                window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+                window.connect("button-press-event", cls._on_click)
+                cls.windows.append(window)
+        for window in cls.windows:
+            window.show()
+
+    @classmethod
+    def hide_all_monitors(cls) -> None:
+        for window in cls.windows:
+            window.hide()
+
+    @staticmethod
+    def _on_click(*_: Any) -> bool:
+        if PopupWindow.grabbed and PopupWindow.grabbed[-1].outside_click_closes:
+            PopupWindow.grabbed[-1].hide()
+        return True

@@ -36,7 +36,8 @@ class ClockWindow(MonitorWindow):
     def __init__(self, monitor: Monitor):
         self.time = text("", "desktop-clock-time")
         self.date = text("", "desktop-clock-date")
-        # override-redirect so i3 doesn't tile it; lowered on map so windows stay above; clicks reach the root
+        # override-redirect so i3 doesn't tile it; lowered on map so windows stay above; clicks reach the root.
+        # Hyprland: a full-output layer surface on the bottom layer (shared/window.py layer_kwargs)
         super().__init__(monitor, title=f"fabric-desktop-clock-{monitor.name}", type="popup", type_hint="desktop",
                          layer="bottom", focusable=False, pass_through=True, geometry="top-left",
                          size=(monitor.width, monitor.height),  # Fabric's X11 geometry has no "center": fill and centre the box

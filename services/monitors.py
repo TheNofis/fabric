@@ -1,10 +1,12 @@
-"""X11 monitor discovery via xrandr."""
+"""Monitor discovery: Hyprland IPC under Hyprland, xrandr on X11."""
 
 from __future__ import annotations
 
 import re
 import subprocess
 from dataclasses import dataclass
+
+from services import hyprland
 
 
 @dataclass(frozen=True)
@@ -30,7 +32,17 @@ def parse_monitors(value: str) -> list[Monitor]:
     return monitors
 
 
+def hyprland_monitors(value: list[dict]) -> list[Monitor]:
+    """Logical size (what layer-shell lays out in), so scaled outputs line up with their positions."""
+    return [
+        Monitor(m["name"], round(m["width"] / m["scale"]), round(m["height"] / m["scale"]), m["x"], m["y"])
+        for m in value if not m.get("disabled")
+    ]
+
+
 def read_monitors() -> list[Monitor]:
+    if hyprland.ACTIVE:
+        return hyprland_monitors(hyprland.query("monitors") or [])
     output = subprocess.check_output(
         ["xrandr", "--listactivemonitors"], text=True, stderr=subprocess.DEVNULL
     )

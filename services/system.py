@@ -19,7 +19,7 @@ gi.require_version("GUdev", "1.0")
 from gi.repository import GLib, GUdev
 
 from services.state import PollingState, State
-from services import mock
+from services import hyprland, mock
 from shared.widgets import capture, run
 
 
@@ -360,8 +360,19 @@ class BatteryState(PollingState):
         return value
 
 
+def keyboard_layout(keyboard: dict[str, Any], layouts: tuple[str, ...]) -> str:
+    """Short layout name of a Hyprland keyboard: kb_layout "us,ru" indexed by the active layout."""
+    names = [name.strip() for name in str(keyboard.get("layout", "")).split(",") if name.strip()] or list(layouts)
+    index = keyboard.get("active_layout_index")
+    if not isinstance(index, int):  # older Hyprland: only the XKB description ("English (US)", "Russian")
+        keymap = str(keyboard.get("active_keymap", "")).lower()
+        index = next((i for i, name in enumerate(names) if keymap.startswith({"us": "english", "ru": "russian"}.get(name, name))), 0)
+    return names[index] if 0 <= index < len(names) else str(index + 1)
+
+
 class KeyboardState(State):
-    """XKB layout group and caps lock, pushed by XkbStateNotify events on a private X connection."""
+    """XKB layout group and caps lock, pushed by XkbStateNotify events on a private X connection.
+    Under Hyprland: the main keyboard from IPC, on activelayout events."""
 
     LAYOUTS = ("us", "ru")  # index = xkb group
     XKB_USE_CORE_KBD = 0x100
@@ -372,6 +383,14 @@ class KeyboardState(State):
     def __init__(self):
         if mock.ENABLED:
             State.__init__(self, {"layout": "us", "caps": False})
+            return
+        if hyprland.ACTIVE:
+            State.__init__(self, {"layout": self.LAYOUTS[0], "caps": False})
+            hyprland.Events.subscribe(lambda event, _: event in ("activelayout", "reconnect") and self.poll())
+            # Hyprland sends no event for Caps Lock. It mirrors the lock onto every keyboard's LED, so the LED's
+            # sysfs file is read 10x a second (a few bytes, no IPC); without LEDs, IPC once a second.
+            self.caps_leds = sorted(Path("/sys/class/leds").glob("*::capslock"))
+            GLib.timeout_add(100, self.poll_caps) if self.caps_leds else GLib.timeout_add_seconds(1, self.poll)
             return
         xlib = self.xlib = ctypes.CDLL(ctypes.util.find_library("X11"))
         xlib.XOpenDisplay.restype = ctypes.c_void_p
@@ -389,6 +408,29 @@ class KeyboardState(State):
         xlib.XFlush(self.display)
         self.emit(self.read())
         GLib.io_add_watch(xlib.XConnectionNumber(self.display), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, self.on_events)
+
+    def poll(self) -> bool:
+        if (value := self.read_hyprland()) != self.value:
+            self.emit(value)
+        return True
+
+    def poll_caps(self) -> bool:
+        caps = False
+        for led in self.caps_leds:
+            try:
+                caps = caps or led.joinpath("brightness").read_bytes().strip() not in (b"", b"0")
+            except OSError:  # keyboard unplugged: its LED is gone
+                pass
+        if caps != self.value["caps"]:
+            self.emit({**self.value, "caps": caps})
+        return True
+
+    def read_hyprland(self) -> dict[str, Any]:
+        keyboards = (hyprland.query("devices") or {}).get("keyboards", [])
+        main = next((k for k in keyboards if k.get("main")), keyboards[0] if keyboards else None)
+        if main is None:
+            return self.value
+        return {"layout": keyboard_layout(main, self.LAYOUTS), "caps": bool(main.get("capsLock"))}
 
     def on_events(self, *_: Any) -> bool:
         # the event only says "changed": drain the queue, then read the state once

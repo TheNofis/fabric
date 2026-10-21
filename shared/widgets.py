@@ -13,7 +13,7 @@ from fabric.widgets.label import Label
 from fabric.widgets.revealer import Revealer
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
-from services import mock
+from services import hyprland, mock
 
 
 def run(*args: str) -> None:
@@ -55,6 +55,13 @@ def capture(args: list[str], done: Callable[[bool, str, str], Any]) -> None:
 
 def copy_text(value: str) -> None:
     if mock.ENABLED:
+        return
+    if hyprland.ACTIVE:
+        # a layer surface rarely holds the keyboard serial GTK needs to own the Wayland selection; wl-copy does
+        try:
+            Gio.Subprocess.new(["wl-copy", "--", value], Gio.SubprocessFlags.NONE)
+        except GLib.Error as error:
+            print(f"copy: {error.message}", file=sys.stderr)
         return
     Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(value, -1)
 

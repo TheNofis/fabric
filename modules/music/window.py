@@ -45,7 +45,7 @@ class MusicWindow(PopupWindow):
         self.art_key: tuple[str, float] | None = None
         # the player reports the position on changes and every few seconds; between reports it is extrapolated per frame
         # (MPRIS: position advances at Rate while Playing), so the bar glides instead of stepping
-        self.anchor: tuple[float, float] = (0.0, time.monotonic())  # (position µs, monotonic time)
+        self.playhead: tuple[float, float] = (0.0, time.monotonic())  # (position µs, monotonic time)
         self.length, self.playing, self.track_key = 1, False, ""
         self.ticker = 0
 
@@ -136,18 +136,18 @@ class MusicWindow(PopupWindow):
         # re-anchor on a track/state change or a real seek; small differences are latency,
         # and snapping to them would kick the bar back and forth
         if track_key != self.track_key or playing != self.playing or abs(position - self.position()) > DRIFT_US:
-            self.anchor = (position, time.monotonic())
+            self.playhead = (position, time.monotonic())
         self.track_key, self.playing = track_key, playing
         self.draw_position()
 
     def seek(self, music: Player, fraction: float) -> None:
         target = min(max(fraction, 0), 1) * self.length
         music.seek(int(target - self.position()))
-        self.anchor = (target, time.monotonic())  # at once; the player's Seeked confirms
+        self.playhead = (target, time.monotonic())  # at once; the player's Seeked confirms
         self.draw_position()
 
     def position(self) -> float:
-        start, at = self.anchor
+        start, at = self.playhead
         return min(start + (time.monotonic() - at) * 1_000_000 if self.playing else start, self.length)
 
     def draw_position(self) -> None:

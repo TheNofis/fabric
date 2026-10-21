@@ -11,11 +11,12 @@ import ctypes.util
 import json
 import math
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from services import mock
+from services import hyprland, mock
 from services.state import State
 
 FILE = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "fabric-shell" / "display.json"
@@ -94,6 +95,16 @@ def set_gamma(contrast: int, gamma: int, warmth: int) -> None:
     """Load the ramp into every CRTC. ponytail: CRTCs that appear later (hotplug) keep the
     identity ramp until the next change; listen for RRScreenChangeNotify if that matters."""
     if mock.ENABLED:
+        return
+    if hyprland.ACTIVE:
+        # ponytail: Hyprland exposes no gamma ramps, only hyprsunset's colour matrix: warmth applies,
+        # contrast and gamma don't (a wlr-gamma-control client could load the full ramp if they matter)
+        # hyprctl forwards `hyprsunset ...` to hyprsunset's own socket, not Hyprland's
+        command = ["identity"] if warmth >= 6500 else ["temperature", str(int(warmth))]
+        try:
+            subprocess.Popen(["hyprctl", "hyprsunset", *command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            print(f"display: {error}", file=sys.stderr)
         return
     xlib, xrandr, display = _xrandr()
     resources = xrandr.XRRGetScreenResourcesCurrent(display, xlib.XDefaultRootWindow(display))

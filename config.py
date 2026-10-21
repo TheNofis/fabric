@@ -61,7 +61,7 @@ class Shell:
     def __init__(self):
         self.monitors = read_monitors()
         if not self.monitors:
-            raise RuntimeError("No active X11 monitors found")
+            raise RuntimeError("No active monitors found")
         self.clock = ClockState()
         self.system = SystemState()
         self.audio = JsonState(SCRIPTS / "audio.sh", {"vol": 0, "muted": False})
@@ -187,6 +187,33 @@ def self_check() -> None:
         "toggle-music", "toggle-notifications", "toggle-launcher", "toggle-dayline", "toggle-messages", "toggle-voice", "toggle-control", "lock", "show-volume-osd"}
     for cls in MODULES:
         cls.check()
+    # Hyprland: X11Window geometry -> layer-shell, IPC replies -> the shapes the bar reads
+    from modules.bar.workspaces import hyprland_workspaces
+    from services.monitors import hyprland_monitors
+    from services.system import keyboard_layout
+    from shared.window import layer_kwargs
+    screen = Monitor("DP-1", 1920, 1080, 0, 0)
+    bar = layer_kwargs(screen, {"type_hint": "dock", "geometry": "top-left", "size": (1920, 40), "focusable": False})
+    assert (bar["anchor"], bar["size"], bar["layer"], bar["exclusivity"]) == ("left right top", (-1, 40), "top", "auto") and "focusable" not in bar
+    clock = layer_kwargs(screen, {"type": "popup", "layer": "bottom", "geometry": "top-left", "size": (1920, 1080), "pass_through": True})
+    assert (clock["anchor"], clock["size"], clock["layer"], clock["margin"], clock["pass_through"]) == ("bottom left right top", (-1, -1), "bottom", (0, 0, 0, 0), True)
+    center = layer_kwargs(screen, {"geometry": "top-right", "margin": "70px -40px 0px 0px", "size": (400, 900)})
+    assert (center["anchor"], center["margin"], center["layer"]) == ("right top", (70, 40, 0, 0), "overlay")  # X11: x += right - left
+    osd = layer_kwargs(screen, {"geometry": "bottom", "margin": "0px 0px 40px 0px", "size": (230, 58)})
+    assert (osd["anchor"], osd["margin"]) == ("bottom", (0, 0, 40, 0))
+    assert layer_kwargs(screen, {"geometry": "center", "size": (400, -1)})["anchor"] == ""
+    assert hyprland_monitors([{"name": "DP-1", "width": 2560, "height": 1440, "scale": 1.25, "x": 1920, "y": 0},
+                              {"name": "HDMI-A-1", "width": 1920, "height": 1080, "scale": 1, "x": 0, "y": 0, "disabled": True}]) == [Monitor("DP-1", 2048, 1152, 1920, 0)]
+    monitors = [{"name": "DP-1", "focused": True, "activeWorkspace": {"id": 2}}, {"name": "HDMI-A-1", "focused": False, "activeWorkspace": {"id": 5}}]
+    spaces = [{"id": 5, "name": "5", "monitor": "HDMI-A-1"}, {"id": 2, "name": "2", "monitor": "DP-1"},
+              {"id": 1, "name": "1", "monitor": "DP-1"}, {"id": -98, "name": "special:magic", "monitor": "DP-1"}]
+    assert hyprland_workspaces(spaces, monitors, {1, 2}) == [
+        {"name": "1", "focused": False, "visible": False, "urgent": True, "output": "DP-1"},
+        {"name": "2", "focused": True, "visible": True, "urgent": False, "output": "DP-1"},
+        {"name": "5", "focused": False, "visible": True, "urgent": False, "output": "HDMI-A-1"}]
+    assert keyboard_layout({"layout": "us,ru", "active_layout_index": 1}, ("us", "ru")) == "ru"
+    assert keyboard_layout({"layout": "us,ru", "active_keymap": "Russian"}, ("us", "ru")) == "ru"
+    assert keyboard_layout({"layout": "us,ru", "active_keymap": "English (US)"}, ("us", "ru")) == "us"
     print("config self-check: ok")
 
 

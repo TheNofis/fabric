@@ -18,7 +18,7 @@ from urllib.parse import quote_plus, urlparse
 
 from shared.constants import ROOT, RUNTIME
 from shared.widgets import capture, copy_text, run
-from services import mock
+from services import hyprland, mock
 
 MAX_RESULTS = 7
 FREQUENT = 6  # rows on an empty query
@@ -238,7 +238,7 @@ POWER = (
     ("suspend", "\U000F0904", ("loginctl", "suspend"), False),
     ("reboot", "\U000F0709", ("loginctl", "reboot"), True),
     ("shutdown", "\U000F0425", ("loginctl", "poweroff"), True),
-    ("logout", "\U000F0343", ("i3-msg", "exit"), True),
+    ("logout", "\U000F0343", ("hyprctl", "dispatch", "hl.dsp.exit()") if hyprland.ACTIVE else ("i3-msg", "exit"), True),
 )
 
 
