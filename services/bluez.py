@@ -1,7 +1,8 @@
 """BlueZ over the system bus: its object tree as one State value, and the calls that change it.
 
 Gio's object manager keeps the tree and signals every change, so nothing polls; a burst of
-signals (a scan, a connect) is coalesced into one emit on the next idle."""
+signals (a scan's RSSI updates, a connect) is coalesced into one emit 100ms later. The one copy of
+the tree: the Bluetooth page, the control center and the iPhone link (tether) read it."""
 
 from __future__ import annotations
 
@@ -10,12 +11,17 @@ from typing import Any
 
 from gi.repository import Gio, GLib
 
-from modules.bluetooth.logic import ADAPTER, DEVICE, adapter
 from services import mock
 from services.state import State
 
 BUS = "org.bluez"
+ADAPTER, DEVICE = "org.bluez.Adapter1", "org.bluez.Device1"
 Done = Callable[[bool, str], None]
+
+
+def adapter(objects: dict[str, dict[str, dict[str, Any]]]) -> tuple[str, dict[str, Any]]:
+    """The first controller: (path, Adapter1 properties); ("", {}) without one."""
+    return next(((path, ifaces[ADAPTER]) for path, ifaces in sorted(objects.items()) if ADAPTER in ifaces), ("", {}))
 
 
 class Bluez(State):
@@ -41,7 +47,7 @@ class Bluez(State):
     def queue(self) -> None:
         if not self.queued:
             self.queued = True
-            GLib.idle_add(self.read)
+            GLib.timeout_add(100, self.read)  # not idle: during a scan that would be every loop iteration
 
     def read(self) -> bool:
         self.queued = False

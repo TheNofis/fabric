@@ -20,9 +20,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 
 from services import mock
+from services.bluez import Bluez
 from services.state import State
 
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "tether" / "tetherd.sock"
@@ -139,7 +140,7 @@ class Tether(State):
     off = it lets go and stays away), "profiles": the last bt_connection_changed, and BlueZ's view
     (bluez_device): "attached", "audio", "name", "battery", "codec", "player"; "daemon": bool, "loaded": bool}."""
 
-    def __init__(self):
+    def __init__(self, bluez: Bluez):
         super().__init__({"threads": [], "online": False, "phone": None, "enabled": None, "profiles": {}, **BLUEZ_NONE, "daemon": True, "loaded": False})
         self.contacts: list[tuple[str, str]] = []  # (name, "tel:...")
         self.changed: list[Callable[[], None]] = []  # message events: the open conversation reloads
@@ -151,13 +152,9 @@ class Tether(State):
             return
         self.address = ""  # the phone's Bluetooth address, from tetherd's status
         self.device = ""  # its BlueZ object path
-        self.bluez_pending = 0
-        try:
-            self.system: Gio.DBusConnection | None = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-            # any BlueZ change (connect, transport idle <-> active, transports coming and going): read again
-            self.system.signal_subscribe("org.bluez", None, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: self._bluez_soon())
-        except GLib.Error:
-            self.system = None
+        self.bluez = bluez
+        # any BlueZ change (connect, transport idle <-> active, transports coming and going): the shell's one copy of the tree
+        bluez.subscribe(lambda _value: self._bluez_read())
         threading.Thread(target=self._listen, daemon=True).start()
 
     def _set(self, **fields: Any) -> None:
@@ -196,41 +193,21 @@ class Tether(State):
             if isinstance(result, dict) and "enabled" in result:
                 self.address = str(result.get("device_address", ""))
                 self._set(enabled=bool(result["enabled"]), daemon=True)
-                self._bluez_soon()
+                self._bluez_read()
         self._work(lambda: _request({"command": "bt_status"}), done)
 
-    def _bluez_soon(self) -> None:
-        # a connect is a burst of signals: read once after it
-        if self.system and self.address and not self.bluez_pending:
-            self.bluez_pending = GLib.timeout_add(150, self._bluez_read)
-
-    def _bluez_read(self) -> bool:
-        self.bluez_pending = 0
-
-        def done(bus: Gio.DBusConnection, result: Gio.AsyncResult) -> None:
-            try:
-                objects = bus.call_finish(result).unpack()[0]
-            except GLib.Error:
-                return
-            self.device, fields = bluez_device(objects, self.address)
-            if any(self.value.get(key) != item for key, item in fields.items()):
-                self._set(**fields)
-        self.system.call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, None,
-                         Gio.DBusCallFlags.NONE, 3000, None, done)
-        return False
+    def _bluez_read(self) -> None:
+        if not self.address:
+            return
+        self.device, fields = bluez_device(self.bluez.value["objects"], self.address)
+        if any(self.value.get(key) != item for key, item in fields.items()):
+            self._set(**fields)
 
     def _bluez_disconnect(self) -> None:
-        """Off means off: drop the whole device, or the iPhone's audio keeps streaming without tetherd."""
-        if self.system and self.device:
-            self.system.call("org.bluez", self.device, "org.bluez.Device1", "Disconnect", None, None,
-                             Gio.DBusCallFlags.NONE, 10000, None, lambda bus, result: self._bluez_finish(bus, result))
-
-    def _bluez_finish(self, bus: Gio.DBusConnection, result: Gio.AsyncResult) -> None:
-        try:
-            bus.call_finish(result)
-        except GLib.Error:
-            pass  # already gone; the next BlueZ signal says what is left
-        self._bluez_soon()
+        """Off means off: drop the whole device, or the iPhone's audio keeps streaming without tetherd.
+        Already gone is fine: the tree says what is left."""
+        if self.device:
+            self.bluez.disconnect(self.device, lambda _ok, _error: None)
 
     def set_enabled(self, on: bool) -> None:
         """Switch the link on (tetherd connects and keeps reconnecting) or off (it disconnects and stays away).

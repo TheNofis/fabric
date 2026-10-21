@@ -14,14 +14,14 @@ from __future__ import annotations
 from typing import Any
 
 from fabric.widgets.box import Box
-from gi.repository import Gio, GLib, Gtk, Pango
+from gi.repository import GLib, Gtk
 
 from services import mock
 from services.state import State
 from services.tether import Tether, link
 from shared.constants import SCRIPTS
 from shared.ui import big_value, detail_row, header, meter, page_kwargs, stat_value, switch
-from shared.widgets import flag, say, text
+from shared.widgets import capture, flag, line, say, text
 
 STATE = {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}
 DETAIL = {
@@ -32,14 +32,6 @@ DETAIL = {
 # what the phone shares through tetherd, by the bt_connection_changed field that says it is open
 PROFILES = (("󰍡", "Messages", "map_open"), ("󰛋", "Contacts", "pbap_open"), ("󰂚", "Notifications", "ancs_ready"))
 CARRIED = {"Wi-Fi": "Through its Wi-Fi", "Bluetooth": "Through Bluetooth · slow", "Ethernet": "Through USB"}
-
-
-def line(*classes: str) -> Gtk.Label:
-    label = text("", *classes, xalign=0)
-    label.set_ellipsize(Pango.EllipsizeMode.END)
-    label.set_max_width_chars(1)  # the page, not the track name, sets the width
-    label.set_hexpand(True)
-    return label
 
 
 class PhonePage(Box):
@@ -64,8 +56,8 @@ class PhonePage(Box):
 
         # now playing: a disc lit while the phone's audio plays here, the track, where it stands
         self.disc = text("󰎈", "phone-disc")
-        self.track = line("phone-track")
-        self.source = line("phone-source")
+        self.track = line("", "phone-track")  # line(): the page, not the track name, sets the width
+        self.source = line("", "phone-source")
         self.playing = text("", "phone-playing")
         self.codec = text("", "ui-detail")
         self.audio = Box(orientation="v", spacing=8, children=[
@@ -167,19 +159,17 @@ class PhonePage(Box):
         self.joining, self.refused = active, False
         self.update_internet()
 
-        def done(proc: Gio.Subprocess | None, result: Gio.AsyncResult | None) -> None:
-            if proc is not None:
-                proc.wait_finish(result)
+        def done(ok: bool, *_: str) -> None:
             self.joining = False
-            self.refused = active and proc is not None and not proc.get_successful()
+            self.refused = active and not ok
             self.update_internet()
 
         if mock.ENABLED:
-            GLib.timeout_add(600, lambda: done(None, None))
+            GLib.timeout_add(600, lambda: done(True) or False)
             return False
         # ponytail: the hotspot's SSID is taken to be the phone's name, iOS's default; a renamed alias breaks Wi-Fi, Bluetooth still joins
         args = [str(SCRIPTS / "hotspot.sh"), "on" if active else "off", getattr(self.tether, "address", ""), str(self.tether.value.get("name") or "iPhone")]
-        Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE).wait_async(None, done)
+        capture(args, done)
         return False
 
     def update_audio(self, value: dict[str, Any]) -> None:

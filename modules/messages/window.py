@@ -18,12 +18,12 @@ from fabric.widgets.button import Button
 from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk
 
-from modules.messages.format import day_label, phone, search
+from modules.messages.format import phone, search
 from services import mock
 from services.monitors import Monitor
 from services.tether import Message, Tether, Thread, code_in, initials
 from shared.ui import Glider, HintEntry, icon_button, lift_inner
-from shared.widgets import copy_text, flag, line, short_time, text, wrapped
+from shared.widgets import copy_text, day_label, flag, line, short_time, text, wrapped
 from shared.window import FocusPopup
 
 RUN_GAP = 5 * 60  # messages closer than this, same side, read as one run under one meta line
@@ -409,7 +409,7 @@ class MessagesWindow(FocusPopup):
             moment = datetime.fromtimestamp(message.time)
             new_day = previous is None or datetime.fromtimestamp(previous.time).date() != moment.date()
             if new_day:
-                self.transcript.add(text(day_label(moment, today), "msg-day"))
+                self.transcript.add(text(day_label(moment.date(), today.date()), "msg-day"))
             if new_day or previous.outgoing != message.outgoing or message.time - previous.time > RUN_GAP:
                 self.transcript.add(self.meta("" if message.outgoing else name, f"{moment:%H:%M}", message.outgoing))
             self.transcript.add(self.bubble(message.body, message.outgoing))

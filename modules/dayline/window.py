@@ -145,7 +145,7 @@ class DaylineWindow(FocusPopup):
         self.connect("show", lambda *_: self.open())
         self.connect("hide", lambda *_: self.commit_delete())
         clock.subscribe(self.on_clock)
-        notes.subscribe(lambda *_: self.render())
+        notes.subscribe(lambda *_: self.get_visible() and self.render())  # an iCloud round while closed: open() renders
 
     def open(self) -> None:
         self.cancel_edit()
@@ -159,7 +159,8 @@ class DaylineWindow(FocusPopup):
                 self.selected = now.date()
             self.today = now.date()
             self.month = month_start(self.selected)
-        self.render()  # also re-dims notes whose time just passed
+        if self.get_visible():
+            self.render()  # also re-dims notes whose time just passed; closed, open() renders
 
     def show_day(self, day: date) -> None:
         if not self.get_visible():

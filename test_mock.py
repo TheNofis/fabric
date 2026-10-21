@@ -13,6 +13,7 @@ from services.state import JsonState
 from modules.bar.workspaces import Workspaces
 from modules.claude.usage import Usage
 from modules.music.player import Player
+from services.bluez import Bluez
 from services.system import BacklightState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.widgets import copy_text, run
 
@@ -28,7 +29,7 @@ with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system 
         assert stream.value == mock.json_for(script)
     assert Workspaces().value == mock.json_for("workspaces")
     assert Usage().value == mock.json_for("claude")
-    player = Player()
+    player = Player(Bluez())
     player.start()
     player.play_pause()
     assert player.value == mock.json_for("music")

@@ -17,7 +17,8 @@ class Sound(Module):
     name = "sound"
 
     def build(self) -> list:
-        self.state = JsonState(SCRIPTS / "sound.sh", {})  # the control center's home shows the output device too
+        # runs while the control center is open: it shows the output device, its Sound page the rest
+        self.state = JsonState(SCRIPTS / "sound.sh", {}, autostart=False)
         self.pages = [SoundPage(self.state) for _ in self.shell.monitors]  # hosted by the control center
         return []
 

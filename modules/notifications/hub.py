@@ -23,15 +23,10 @@ from services import mock
 from services.tether import code_in
 from shared.constants import CONTENT_GAP, DND_FILE, POPUP_TOP
 from shared.ui import Confirm
-from shared.widgets import copy_text, flag, line, slide, text
+from shared.widgets import copy_text, day_label, flag, line, slide, text
 from shared.window import OverlayWindow, PopupWindow
 
 MAX_POPUPS = 4
-
-
-def day_heading(day: date, today: date) -> str:
-    days = (today - day).days
-    return "Today" if days <= 0 else "Yesterday" if days == 1 else f"{day:%A}" if days < 7 else f"{day.day} {day:%B}"
 
 
 def groups(records: list[NotificationRecord]) -> list[tuple[date, list[list[NotificationRecord]]]]:
@@ -153,7 +148,10 @@ class NotificationHub:
             self.render()
 
     def render(self) -> None:
-        """Day headings, then a stack per sender: its newest card and "N more" for the rest."""
+        """Day headings, then a stack per sender: its newest card and "N more" for the rest.
+        Only while the center is open: it renders again on show."""
+        if not self.center_window.get_visible():
+            return
         for card in self.history_widgets.values():
             if parent := card.get_parent():
                 parent.remove(card)
@@ -162,7 +160,7 @@ class NotificationHub:
                 child.destroy()
         today = datetime.now().date()
         for day, stacks in groups(self.records):
-            self.history.pack_start(text(day_heading(day, today), "notification-day", xalign=0), False, False, 0)
+            self.history.pack_start(text(day_label(day, today), "notification-day", xalign=0), False, False, 0)
             for stack in stacks:
                 self.history.pack_start(self.stack(stack), False, False, 0)
         self.history.show_all()
@@ -331,8 +329,13 @@ class NotificationHub:
         self.clear_confirm.arm(False)
         for notification in list(self.service.notifications.values()):
             notification.close("dismissed-by-user")
-        for record in list(self.records):
-            self.remove_record(record.id)
+        for record in self.records:
+            self.remove_popup(record.id)
+        for widget in self.history_widgets.values():
+            widget.destroy()
+        self.records, self.history_widgets = [], {}
+        self.render()  # once, not per record
+        self.save()
 
     def seed_mock(self) -> None:
         """Populate history without a D-Bus notification producer."""
@@ -367,5 +370,5 @@ def check() -> None:
     noon, yesterday = datetime(2026, 10, 11, 12).timestamp(), datetime(2026, 10, 10, 12).timestamp()
     records = [NotificationRecord(i, "vesktop", title, "", 0, "", at) for i, title, at in ((1, "A", noon), (2, "B", noon), (3, "A", noon), (4, "A", yesterday))]
     assert [(day.day, [[r.id for r in stack] for stack in stacks]) for day, stacks in groups(records)] == [(11, [[1, 3], [2]]), (10, [[4]])]
-    assert [day_heading(date(2026, 10, d), date(2026, 10, 11)) for d in (11, 10, 7, 1)] == ["Today", "Yesterday", "Wednesday", "1 October"]
+    assert [day_label(date(2026, 10, d), date(2026, 10, 11)) for d in (11, 10, 7, 1)] == ["Today", "Yesterday", "Wednesday", "Thursday, 1 October"]
     print("notifications groups: ok")

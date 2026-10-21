@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime
+from collections.abc import Callable
+from datetime import date, datetime
 from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.label import Label
 from fabric.widgets.revealer import Revealer
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from services import mock
 
@@ -32,6 +33,24 @@ def run(*args: str) -> None:
         )
     except GLib.Error as error:
         print(f"run {args[0]}: {error.message}", file=sys.stderr)
+
+
+def capture(args: list[str], done: Callable[[bool, str, str], Any]) -> None:
+    """Run a command without blocking the loop; done(ok, stdout, stderr), (False, "", "") if it can't start."""
+    try:
+        process = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+    except GLib.Error:
+        done(False, "", "")
+        return
+
+    def finish(process: Gio.Subprocess, result: Gio.AsyncResult) -> None:
+        try:
+            _, out, err = process.communicate_utf8_finish(result)
+        except GLib.Error:
+            out = err = ""
+        done(process.get_successful(), out or "", err or "")
+
+    process.communicate_utf8_async(None, None, finish)
 
 
 def copy_text(value: str) -> None:
@@ -102,6 +121,21 @@ def short_time(timestamp: float, today: datetime) -> str:
     return f"{moment:%a}" if days < 7 else f"{moment.day} {moment:%b}" if moment.year == today.year else f"{moment.day} {moment:%b %Y}"
 
 
+def day_label(day: date, today: date) -> str:
+    """Section heading: Today, Yesterday, Monday, Tuesday, 8 September, 8 September 2025."""
+    days = (today - day).days
+    if days <= 0:
+        return "Today"
+    if days == 1:
+        return "Yesterday"
+    return f"{day:%A}" if days < 7 else f"{day:%A}, {day.day} {day:%B}" + ("" if day.year == today.year else f" {day.year}")
+
+
+def set_volume(value: str) -> None:
+    """The default output's volume: "40%" or a step "5%+"; capped at 200% like ~/.config/i3/scripts/volume.sh."""
+    run("wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", value)
+
+
 def toggle_mute(*_: Any) -> None:
     run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
 
@@ -114,6 +148,11 @@ def network_icon(route: dict[str, Any]) -> str:
     """The default route as a glyph (NetworkState's value): an iPhone's hotspot is one glyph however it is carried."""
     kind = route.get("kind", "")
     return "󰖪" if not kind else "\U000F0002" if route.get("hotspot") else "󰖩" if kind == "Wi-Fi" else "󰂯" if kind == "Bluetooth" else "󰈀"
+
+
+def mirror_icon(state: str) -> str:
+    """The AirPlay receiver (scripts/mirror.sh state) as a glyph."""
+    return "󰄙" if state == "connected" else "󰞊" if state == "error" else "󰄘"
 
 
 def brightness_icon(brightness: int) -> str:

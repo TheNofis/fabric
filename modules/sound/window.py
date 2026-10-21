@@ -10,12 +10,13 @@ from fabric.widgets.button import Button
 from modules.sound.logic import device_icon, devices
 from services.state import JsonState
 from shared.ui import VOLUME_MAX, amount, big_value, check, header, list_row, page_kwargs, row_list, slider, volume_slider
-from shared.widgets import flag, run
+from shared.widgets import flag, run, set_volume, toggle_mute, volume_icon
 
 
 class Channel(Box):
     """One direction: big volume, mute, slider and the device list. `target` is pactl's
-    sink or source; set-default moves the playing streams along (pipewire-pulse)."""
+    sink or source; set-default moves the playing streams along (pipewire-pulse). The output's
+    volume and mute are the bar's and the control center's own (wpctl)."""
 
     def __init__(self, title: str, target: str):
         self.target = target
@@ -23,9 +24,12 @@ class Channel(Box):
         self.shown: list[tuple[str, str, str, bool]] | None = None
 
         self.big = big_value()
-        self.mute = Button(style_classes=("sound-mute",), on_clicked=lambda *_: run("pactl", f"set-{target}-mute", f"@DEFAULT_{target.upper()}@", "toggle"))
-        set_volume = lambda value: run("pactl", f"set-{target}-volume", f"@DEFAULT_{target.upper()}@", f"{value}%")
-        self.scale = volume_slider(set_volume) if self.output else slider(on_change=set_volume)
+        if self.output:
+            mute, self.scale = toggle_mute, volume_slider(lambda value: set_volume(f"{value}%"))
+        else:
+            mute = lambda *_: run("pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle")
+            self.scale = slider(on_change=lambda value: run("pactl", "set-source-volume", "@DEFAULT_SOURCE@", f"{value}%"))
+        self.mute = Button(style_classes=("sound-mute",), on_clicked=mute)
         self.list = row_list()
         super().__init__(
             orientation="v",
@@ -47,7 +51,7 @@ class Channel(Box):
         self.big.set_markup("Muted" if muted else amount(volume, "%"))
         flag(self.big, "dim", muted)
         flag(self.big, "warn", volume > 100 and not muted)  # boost: the output slider goes on to VOLUME_MAX
-        icon = ("󰖁" if muted else "󰕾") if self.output else ("󰍭" if muted else "󰍬")
+        icon = volume_icon(volume, muted) if self.output else "󰍭" if muted else "󰍬"
         self.mute.set_label(icon)
         self.mute.set_tooltip_text("Unmute" if muted else "Mute")
         flag(self.mute, "active", muted)

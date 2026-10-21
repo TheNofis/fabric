@@ -7,13 +7,13 @@ from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
-from gi.repository import Gio, Gtk, Pango
+from gi.repository import Gtk, Pango
 
 from modules.network.logic import links, networks, saved, signal_icon
 from services.state import JsonState, State
 from services import mock
 from shared.ui import big_value, button, check, header, icon_button, list_row, page_kwargs, password_entry, password_field, row_list, switch
-from shared.widgets import flag, say, text
+from shared.widgets import capture, flag, say, text
 
 
 def nmcli(args: list[str], done: Callable[[bool, str], None]) -> None:
@@ -21,8 +21,7 @@ def nmcli(args: list[str], done: Callable[[bool, str], None]) -> None:
     if mock.ENABLED:
         done(True, "")
         return
-    process = Gio.Subprocess.new(["nmcli", "--wait", "20", *args], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_PIPE)
-    process.communicate_utf8_async(None, None, lambda proc, result: done(proc.get_successful(), proc.communicate_utf8_finish(result)[2] or ""))
+    capture(["nmcli", "--wait", "20", *args], lambda ok, _out, error: done(ok, error))
 
 
 class NetworkPage(Box):

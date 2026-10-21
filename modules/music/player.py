@@ -16,6 +16,7 @@ from gi.repository import Gio, GLib
 
 from modules.music.logic import clock
 from services import mock
+from services.bluez import Bluez
 from services.state import State
 
 PREFIX = "org.mpris.MediaPlayer2."
@@ -29,8 +30,10 @@ IDLE = {"status": "Stopped", "title": "No media player", "artist": "Start a play
 
 
 class Player(State):
-    def __init__(self):
+    def __init__(self, bluez: Bluez):
         super().__init__(IDLE)
+        self.bluez = bluez
+        self.known: dict[str, tuple[bool, str]] = {}  # player -> (is the iPhone, Identity): fixed while its owner lives
         self.session = self.system = None
         self.subscriptions: list[tuple[Gio.DBusConnection, int]] = []
         self.pending = self.resync = 0
@@ -50,11 +53,12 @@ class Player(State):
         except GLib.Error:
             return
         changed = lambda *_: self.soon()
+        owner = lambda *_: (self.known.clear(), self.soon())  # a name may come back owned by another process
         self.subscriptions = [
             (self.session, self.session.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged", PATH, None, Gio.DBusSignalFlags.NONE, changed)),
             (self.session, self.session.signal_subscribe(None, PLAYER, "Seeked", PATH, None, Gio.DBusSignalFlags.NONE, changed)),
             (self.session, self.session.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", None,
-                                                         PREFIX.rstrip("."), Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE, changed)),
+                                                         PREFIX.rstrip("."), Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE, owner)),
             (self.system, self.system.signal_subscribe("org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
                                                        "org.bluez.MediaPlayer1", Gio.DBusSignalFlags.NONE, changed)),
         ]
@@ -114,14 +118,19 @@ class Player(State):
         except OSError:
             return False
 
+    def describe(self, player: str) -> tuple[bool, str]:
+        if player not in self.known:
+            self.known[player] = (self.is_phone(player), self.get(player, "org.mpris.MediaPlayer2", "Identity") or "")
+        return self.known[player]
+
     def phone_position(self) -> int | None:
-        """mpris-proxy caches the iPhone's position from the last play/pause/seek; bluez runs the live clock (ms).
+        """mpris-proxy caches the iPhone's position from the last play/pause/seek; bluez runs the live clock (ms),
+        computed on each read, so the player is found in the shared tree and its Position asked live.
         ponytail: first bluez player wins, pick by device if two phones ever stream at once."""
-        objects = self.call(self.system, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
-        for interfaces in (objects[0] if objects else {}).values():
-            if "Position" in (media := interfaces.get("org.bluez.MediaPlayer1", {})):
-                return int(media["Position"]) * 1000
-        return None
+        path = next((path for path, interfaces in self.bluez.value["objects"].items() if "org.bluez.MediaPlayer1" in interfaces), None)
+        reply = path and self.call(self.system, "org.bluez", path, "org.freedesktop.DBus.Properties", "Get",
+                                   GLib.Variant("(ss)", ("org.bluez.MediaPlayer1", "Position")))
+        return int(reply[0]) * 1000 if reply else None
 
     def refresh(self) -> bool:
         self.pending = 0
@@ -133,7 +142,7 @@ class Player(State):
         props = self.call(self.session, self.player, PATH, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (PLAYER,)))
         props = props[0] if props else {}
         meta = props.get("Metadata") or {}
-        phone = self.is_phone(self.player)
+        phone, source = self.describe(self.player)
         live = self.phone_position() if phone else None
         position = live if live is not None else int(props.get("Position") or 0)
         length = int(meta.get("mpris:length") or 1)
@@ -145,7 +154,7 @@ class Player(State):
             "position": position,
             "length": length,
             "duration": clock(length),
-            "source": self.get(self.player, "org.mpris.MediaPlayer2", "Identity") or "",
+            "source": source,
             "phone": phone,
             "players": len(players),
         })

@@ -7,6 +7,7 @@
 # off: drops both.
 mode=$1 bt=$2 ssid=$3
 nm() { nmcli --wait 20 "$@" >/dev/null 2>&1; }
+. "$(dirname "$0")/wifi.sh"
 
 case $mode in
 on)
@@ -18,8 +19,8 @@ on)
   ;;
 off)
   nm device disconnect "$bt"
-  nmcli -t -f UUID,TYPE connection show --active | while IFS=: read -r uuid type; do
-    [ "$type" = 802-11-wireless ] && [ "$(nmcli -g 802-11-wireless.ssid connection show "$uuid")" = "$ssid" ] && nm connection down uuid "$uuid"
+  saved_wifi --active | while IFS=: read -r uuid name; do
+    [ "$name" = "$ssid" ] && nm connection down uuid "$uuid"
   done
   ;;
 esac

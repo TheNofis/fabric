@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import signal
 import sys
+import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -39,6 +40,7 @@ from modules.sysmon import Sysmon
 from modules.voice import Voice
 from modules.volume_osd import VolumeOsd
 from services.launcher import as_url, parse_sites, calc, clipboard, commands, emoji, fuzzy, power, rank
+from services.bluez import Bluez
 from services.monitors import Monitor, parse_monitors, read_monitors
 from services.state import JsonState, State, parse_json
 from services.tether import Tether
@@ -66,7 +68,8 @@ class Shell:
         self.network = NetworkState()
         self.backlight = BacklightState()
         self.battery = BatteryState()
-        self.tether = Tether()  # the iPhone: Messages, its link (control center, bar), and the OSD on connect/disconnect
+        self.bluez = Bluez()  # BlueZ's object tree: the Bluetooth page, the control center, the iPhone link
+        self.tether = Tether(self.bluez)  # the iPhone: Messages, its link (control center, bar), and the OSD on connect/disconnect
         self.voice_state = JsonState(SCRIPTS / "voice.py", {"state": "loading"}, autostart=False)
         self.mirror = JsonState(SCRIPTS / "mirror.sh", {"state": "off"}, autostart=False)  # AirPlay receiver
         self.keyboard = KeyboardState()
@@ -152,7 +155,7 @@ def self_check() -> None:
     assert [(site.name, site.icon) for site in sites] == [("GitHub", "\U000F059F"), ("Grafana", "G")]
     assert rank("sj24", sites) == [sites[1]] and rank("gh", sites) == [sites[0]]
     from services.launcher import SITES_FILE
-    assert len(parse_sites(SITES_FILE.read_text())) == 8
+    assert len(parse_sites(SITES_FILE.read_text())) == len(tomllib.loads(SITES_FILE.read_text()))  # every entry parses
     host = parse_sites('[box]\nssh = "u@h -p 22"\n')[0]
     assert (host.ssh, host.detail, host.generic_name) == ("u@h -p 22", "u@h -p 22", "ssh u@h -p 22") and rank("ssh", [host]) == [host]
     from services.polkit import pick_identity

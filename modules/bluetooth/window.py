@@ -11,7 +11,7 @@ from typing import Any
 from fabric.widgets.box import Box
 from gi.repository import Gtk, Pango
 
-from modules.bluetooth.bluez import Bluez
+from services.bluez import Bluez
 from modules.bluetooth.logic import devices
 from shared.ui import big_value, button, check, header, icon_button, list_row, page_kwargs, row_list, switch
 from shared.widgets import flag, say, text

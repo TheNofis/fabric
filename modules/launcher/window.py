@@ -31,7 +31,7 @@ def _web_icon() -> Any:
 
 class LauncherWindow(FocusPopup):
     def __init__(self, monitor: Monitor):
-        self.sources = Sources()
+        self.sources = Sources(lambda: self.refresh())
         self.items: list[Item] = []
         self.labels: list[Label] = []
         self.selected = 0

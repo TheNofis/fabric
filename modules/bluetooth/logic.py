@@ -4,18 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from services.bluez import ADAPTER, DEVICE, adapter
+
 MAX_NEARBY = 8  # ponytail: strongest N only; a scrolled list if a crowded room needs more
-ADAPTER, DEVICE, BATTERY = "org.bluez.Adapter1", "org.bluez.Device1", "org.bluez.Battery1"
+BATTERY = "org.bluez.Battery1"
 # BlueZ's freedesktop icon names -> nerd glyphs; anything else is the plain Bluetooth rune
 ICONS = {
     "audio-headset": "󰋋", "audio-headphones": "󰋋", "audio-card": "󰓃", "input-mouse": "󰍽", "input-keyboard": "󰌌",
     "input-gaming": "󰊴", "input-tablet": "󰓶", "phone": "󰏲", "computer": "󰟀", "video-display": "󰍹",
 }
-
-
-def adapter(objects: dict[str, dict[str, dict[str, Any]]]) -> tuple[str, dict[str, Any]]:
-    """The first controller: (path, Adapter1 properties); ("", {}) without one."""
-    return next(((path, ifaces[ADAPTER]) for path, ifaces in sorted(objects.items()) if ADAPTER in ifaces), ("", {}))
 
 
 def devices(objects: dict[str, dict[str, dict[str, Any]]], under: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

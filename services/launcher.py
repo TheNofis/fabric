@@ -7,7 +7,6 @@ import json
 import math
 import operator
 import re
-import subprocess
 import sys
 import tomllib
 import unicodedata
@@ -18,7 +17,7 @@ from typing import Any
 from urllib.parse import quote_plus, urlparse
 
 from shared.constants import ROOT, RUNTIME
-from shared.widgets import copy_text, run
+from shared.widgets import capture, copy_text, run
 from services import mock
 
 MAX_RESULTS = 7
@@ -266,16 +265,19 @@ def commands(command: str) -> list[Item]:
 
 # --- clipboard: "c: text" ----------------------------------------------------
 
-def read_clipboard_history() -> list[str]:
+def read_clipboard_history(done: Callable[[list[str]], Any]) -> None:
+    """copyq's history, read without blocking the loop: done(entries)."""
     if mock.ENABLED:
-        return ["git status --short", "https://example.com/project", "Release notes: new panels, voice input and Dayline"]
+        done(["git status --short", "https://example.com/project", "Release notes: new panels, voice input and Dayline"])
+        return
     script = 'var r = []; for (var i = 0; i < size(); i++) r.push(str(read(i)).slice(0, 300)); print(r.join("\\x1e"))'
-    try:
-        out = subprocess.run(["copyq", "eval", "--", script], capture_output=True, text=True, timeout=2).stdout
-    except (OSError, subprocess.TimeoutExpired) as error:
-        print(f"copyq: {error}", file=sys.stderr)
-        return []
-    return out.split("\x1e") if out else []
+
+    def finish(ok: bool, out: str, error: str) -> None:
+        if not ok:
+            print(f"copyq: {error.strip() or 'not running'}", file=sys.stderr)
+        done(out.split("\x1e") if ok and out else [])
+
+    capture(["copyq", "eval", "--", script], finish)
 
 
 def clipboard(query: str, history: list[str]) -> list[Item]:
@@ -314,7 +316,8 @@ def emoji(query: str) -> list[tuple[str, str]]:
 class Sources:
     """Routes a query to its source: ">" commands, "c:" clipboard, ":" emoji, else apps/calc/power/web."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_change: Callable[[], Any] = lambda: None) -> None:
+        self.on_change = on_change  # asynchronous rows arrived (the clipboard): search again
         self.apps: list[Any] = []
         self.usage: dict[str, int] = {} if mock.ENABLED else load_usage()
         self._history: list[str] | None = None
@@ -340,7 +343,8 @@ class Sources:
             return commands(stripped[1:])
         if stripped.lower().startswith("c:"):
             if self._history is None:
-                self._history = read_clipboard_history()
+                self._history = []  # until copyq answers; asked once per open
+                read_clipboard_history(self._loaded)
             return clipboard(stripped[2:], self._history)
         if stripped.startswith(":"):
             return [Item(char, name, lambda char=char: copy_text(char)) for char, name in emoji(stripped[1:])]
@@ -357,6 +361,11 @@ class Sources:
             return items
         # only fuzzy guesses (or nothing): the query is probably meant for the web
         return items[:MAX_RESULTS - 1] + [Item(web_icon, f"Search “{stripped}” in Chromium", lambda: run(BROWSER, SEARCH_URL + quote_plus(stripped)))]
+
+    def _loaded(self, history: list[str]) -> None:
+        if self._history == []:  # not reset() by a newer open in between
+            self._history = history
+            self.on_change()
 
     def item(self, app: Any, app_icon: Callable[[Any], Any]) -> Item:
         if isinstance(app, Site):

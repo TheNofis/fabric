@@ -19,6 +19,7 @@ launch.sh
       │   ├─ state.py                   State, PollingState, JsonState, parse_json
       │   ├─ system.py                  ClockState, SystemState, NetworkState, KeyboardState
       │   ├─ monitors.py                Monitor, xrandr discovery
+      │   ├─ bluez.py                   Bluez: дерево BlueZ по D-Bus (одно на shell): Bluetooth, control center, tether, music
       │   ├─ launcher.py                источники лаунчера: apps, calc, sites, power, commands, clipboard, emoji
       │   ├─ pam.py                     проверка пароля через libpam (ctypes)
       │   ├─ polkit.py                  polkit authentication agent (D-Bus + PolkitAgent.Session)
@@ -27,7 +28,7 @@ launch.sh
       │   └─ tether.py                  тексты iPhone через tetherd (Messages и коды в уведомлениях)
       ├─ shared/                        переиспользуемые UI-кирпичи (ui/month.py: MonthView + month_start/grid_days)
       │   ├─ constants.py               пути и layout-метрики (gaps, bar height)
-      │   ├─ widgets.py                 text/stat/island, hover_reveal/slide, run, audio helpers
+      │   ├─ widgets.py                 text/line/stat/island, hover_reveal/slide, run/capture, day_label, audio helpers
       │   └─ window.py                  MonitorWindow, PopupWindow
       └─ modules/                       UI-модули: папка на модуль (см. «Контракт модуля»)
           ├─ base.py                    Module: абстрактный класс всех модулей
@@ -35,7 +36,7 @@ launch.sh
           ├─ sysmon/                    панель системного монитора
           ├─ sound/                     панель звука: выход/вход, громкость, устройство (logic: pactl → devices)
           ├─ network/                   панель сети: Wi-Fi и Ethernet (logic: разбор nmcli)
-          ├─ bluetooth/                 страница Bluetooth: питание, сопряжённые и найденные устройства (bluez.py — BlueZ по D-Bus)
+          ├─ bluetooth/                 страница Bluetooth: питание, сопряжённые и найденные устройства (дерево — shell.bluez)
           ├─ phone/                     страница iPhone: Bluetooth-линк tetherd вкл/выкл, его интернет (scripts/hotspot.sh), что телефон отдаёт
           ├─ claude/                    лимиты Claude: слот в баре + панель; данные — usage.py (поток в процессе)
           ├─ display/                   яркость, контраст, гамма, теплота, пресеты
@@ -98,7 +99,7 @@ class Dayline(Module):
 - `config.py::MODULES` — единственный список модулей; порядок = порядок сборки (bar после
   панелей, которые он открывает; messages после notifications). `Shell` строит каждый в
   `shell.modules[name]`, кладёт результат `build()` в `module.windows`, регистрирует `action`.
-- Общие потоки (`clock`, `system`, `audio`, `network`, `keyboard`, `backlight`, …) — поля `Shell`.
+- Общие потоки (`clock`, `system`, `audio`, `network`, `keyboard`, `backlight`, `bluez`, …) — поля `Shell`.
   Другой модуль — только через `self.shell.modules[...]` (`modules["claude"].slot(i)`,
   `modules["notifications"].hub`); модули не импортируют друг друга. Модуль, который строится
   позже, читается лениво (лямбдой).
@@ -166,6 +167,10 @@ class BatteryState(PollingState):
 
 Окна, которые появляются сами (не по клику), — только `OverlayWindow`: окно под
 управлением i3 при показе получает фокус, и i3 переносит курсор на его монитор.
+
+Панель, которую никто не видит, не работает: скрипты панели (`network.sh`, `sound.sh`, `gpu.sh`)
+запускаются на show и гасятся на hide, а обновления от общих потоков пропускаются, пока окно
+скрыто, — show перерисовывает. Команды без блокировки GTK loop — `capture(args, done)`.
 
 Новый popup — `class FooWindow(PopupWindow)` с `geometry`/`margin`/`child`;
 дочерние виджеты, чью видимость меняет state, помечаются `set_no_show_all(True)`.

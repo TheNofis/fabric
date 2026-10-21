@@ -9,9 +9,9 @@ from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gtk
 
-from modules.bluetooth.bluez import Bluez
+from services.bluez import Bluez
 from modules.bluetooth.logic import devices as bt_devices, summary
 from modules.music.player import Player
 from modules.network.logic import table
@@ -24,33 +24,19 @@ from services.state import JsonState, State
 from services.system import BacklightState
 from services.tether import Tether, link
 from shared.ui import VOLUME_MAX, Slider, lift_inner, slider, volume_slider
-from shared.widgets import brightness_icon, flag, run, text, toggle_mute, volume_icon, volume_text
+from shared.widgets import brightness_icon, capture, flag, line, mirror_icon, network_icon, set_volume, text, toggle_mute, volume_icon, volume_text
 from shared.window import BarPanel
 
 CHEVRON, BACK = "󰅂", "󰅁"
 SLIDE = 180  # ms, the in-panel slide the calendar's month change uses
 
 
-def capture(args: list[str], done: Callable[[str], Any]) -> None:
-    """Run a command without blocking the UI; done(stdout), "" if it fails to start."""
-    if mock.ENABLED:
-        return
-    try:
-        process = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
-    except GLib.Error:
-        done("")
-        return
-    process.communicate_utf8_async(None, None, lambda proc, result: done(proc.communicate_utf8_finish(result)[1] or ""))
-
-
 def tile(on_clicked: Callable[..., Any], on_glyph: Callable[..., Any] | None = None) -> tuple[Button, Gtk.Label, Gtk.Label, Gtk.Label]:
     """Toggle tile: a glyph disc lit with the accent while on, title and a detail line.
     on_glyph makes the disc its own button (macOS Bluetooth: the disc switches, the rest opens the page).
     Tiles take keyboard focus: Tab walks them, Enter or Space presses. -> (tile, glyph, title, detail)"""
-    glyph, title, detail = text("", "cc-glyph"), text("", "cc-title", xalign=0), text("", "cc-detail", xalign=0)
-    for label in (title, detail):
-        label.set_ellipsize(Pango.EllipsizeMode.END)
-        label.set_max_width_chars(1)  # the tile, not the SSID or speeds, sets the width
+    # line(): the tile, not the SSID or speeds, sets the width
+    glyph, title, detail = text("", "cc-glyph"), line("", "cc-title"), line("", "cc-detail")
     disc: Gtk.Widget = glyph
     if on_glyph is not None:
         disc = Button(child=glyph, style_classes=("cc-disc",), v_align="center", on_clicked=on_glyph)
@@ -74,10 +60,7 @@ class SliderModule(Box):
     icon, a slider and its value."""
 
     def __init__(self, title: str, scale: Slider, open_page: Callable[[], Any], on_icon: Callable[..., Any] | None = None):
-        self.detail = text("", "cc-detail", xalign=1)
-        self.detail.set_ellipsize(Pango.EllipsizeMode.END)
-        self.detail.set_max_width_chars(1)
-        self.detail.set_hexpand(True)
+        self.detail = line("", "cc-detail", xalign=1)
         self.icon = Button(style_classes=("cc-icon",), v_align="center")
         if on_icon is None:
             self.icon.set_sensitive(False)
@@ -102,10 +85,7 @@ class NowPlaying(Box):
 
     def __init__(self, player: Player):
         self.disc = text("󰝚", "cc-glyph", "cc-music-disc")
-        self.title, self.artist = text("", "cc-title", xalign=0), text("", "cc-detail", xalign=0)
-        for label in (self.title, self.artist):
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            label.set_max_width_chars(1)
+        self.title, self.artist = line("", "cc-title"), line("", "cc-detail")
         self.play = Button(style_classes=("cc-icon", "cc-music-button"), v_align="center", on_clicked=lambda *_: player.play_pause())
         controls = [
             Button(label="󰒮", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Previous", on_clicked=lambda *_: player.previous()),
@@ -182,7 +162,7 @@ class ControlWindow(BarPanel):
         self.sound = SliderModule(
             "Sound",
             # past the 100% mark is boost (.warn); scroll and the i3 keys go on to 200%
-            volume_slider(lambda value: run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value}%")),
+            volume_slider(lambda value: set_volume(f"{value}%")),
             lambda: self.go("sound"),
             toggle_mute,
         )
@@ -217,9 +197,11 @@ class ControlWindow(BarPanel):
         body = Box(style_classes=("popup", "cc"), children=[self.stack])
         super().__init__(monitor, "control", body, radius=20, hotkey="s")
         self.slot: Gtk.Widget | None = None  # the bar's status cluster, set by the bar: Super+S drops the panel from it
-        self.connect("show", lambda *_: (self.sync_notifications(), self.read_wifi(), player.start()))
-        # reopen at home; the player is watched only while the panel is open
-        self.connect("hide", lambda *_: (self.stack.set_visible_child_full("home", Gtk.StackTransitionType.NONE), player.stop()))
+        # the player and the sound devices are watched only while the panel is open; route and Bluetooth
+        # render on show, then on change while open
+        self.connect("show", lambda *_: (self.sync_notifications(), self.read_wifi(), self.update_bluetooth(bluez.value), player.start(), sound.start()))
+        # reopen at home
+        self.connect("hide", lambda *_: (self.stack.set_visible_child_full("home", Gtk.StackTransitionType.NONE), player.stop(), sound.stop()))
         route.subscribe(self.update_route)
         audio.subscribe(self.update_audio)
         sound.subscribe(self.update_device)
@@ -259,7 +241,10 @@ class ControlWindow(BarPanel):
             self.ssid = next((name for device, _kind, _state, name in rows if device == self.route.get("iface")), "")
             self.render_network()
 
-        capture(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], done)
+        if mock.ENABLED:
+            self.render_network()
+            return
+        capture(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], lambda _ok, out, _error: done(out))
 
     def toggle_wifi(self) -> None:
         self.radio = not self.radio  # at once; nmcli confirms when it is done
@@ -298,6 +283,8 @@ class ControlWindow(BarPanel):
     def update_route(self, value: dict[str, Any]) -> None:
         changed = value.get("iface") != self.route.get("iface")
         self.route = value
+        if not self.get_visible():
+            return  # every second while traffic flows; show reads Wi-Fi and renders
         if changed:
             self.read_wifi()
         self.render_network()
@@ -306,7 +293,7 @@ class ControlWindow(BarPanel):
         value = self.route
         interface = str(value.get("iface", ""))
         wifi = interface.startswith("w")
-        self.net_glyph.set_text("󰖩" if wifi or (not interface and self.radio) else "󰈀" if interface else "󰖪")
+        self.net_glyph.set_text(network_icon(value) if interface else "󰖩" if self.radio else "󰖪")
         self.net_title.set_text("Ethernet" if interface and not wifi else "Wi-Fi")
         self.net_detail.set_text(self.ssid or "Connected" if interface else "Not connected" if self.radio and self.has_wifi else "Off")
         self.network.set_tooltip_text(f"{value.get('ip', '')} on {interface} · ↓ {value.get('down', '')}  ↑ {value.get('up', '')}" if interface else None)
@@ -317,7 +304,7 @@ class ControlWindow(BarPanel):
 
     def update_mirror(self, value: dict[str, Any]) -> None:
         state, device, error = value.get("state"), value.get("device", ""), value.get("error", "")
-        self.mirror_glyph.set_text("󰄙" if state == "connected" else "󰞊" if state == "error" else "󰄘")
+        self.mirror_glyph.set_text(mirror_icon(state))
         self.mirror_detail.set_text(
             f"Mirroring {device}" if state == "connected"
             else f"Visible as {value.get('name', '')}" if state == "waiting"
@@ -344,6 +331,8 @@ class ControlWindow(BarPanel):
             "Tether isn't running" if state == "away" else "Turn on" if state == "off" else "Disconnect")
 
     def update_bluetooth(self, value: dict[str, Any]) -> None:
+        if not self.get_visible():
+            return  # a scan changes the tree several times a second; show renders
         present, powered = bool(value.get("path")), bool(value.get("powered"))
         connected = [d for d in bt_devices(value.get("objects", {}), value.get("path", ""))[0] if d["connected"]] if powered else []
         self.bt_glyph.set_text("󰂱" if connected else "󰂯" if powered else "󰂲")

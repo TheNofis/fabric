@@ -18,9 +18,15 @@ class DesktopClock(Module):
 
     def build(self) -> list[ClockWindow]:
         windows = [ClockWindow(monitor) for monitor in self.shell.monitors]
-        tick = lambda: [window.update() for window in windows] and True
+        def tick() -> bool:
+            for window in windows:
+                window.update()
+            # seconds shown, so not the shell's per-minute clock; re-armed on the next second's edge,
+            # since a 1000ms timer drifts and now and then skips or repeats a second
+            GLib.timeout_add(1000 - datetime.now().microsecond // 1000, tick)
+            return False
+
         tick()
-        GLib.timeout_add(1000, tick)  # seconds shown, so not the shell's per-minute clock
         # a centred popup lands right over the digits: under its glass they'd show through the text
         Centered.watchers.append(lambda shown: [window.step_aside(shown) for window in windows])
         return windows

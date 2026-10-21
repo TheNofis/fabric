@@ -20,7 +20,7 @@ from services.tether import link
 from services.system import BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
 from shared.ui import Glider
-from shared.widgets import battery_icon, flag, hover_reveal, island, network_icon, run, scroll_up, slide, stat, text, toggle_mute, volume_icon
+from shared.widgets import battery_icon, flag, hover_reveal, island, mirror_icon, network_icon, run, scroll_up, set_volume, slide, stat, text, toggle_mute, volume_icon
 from shared.window import BarPanel, MonitorWindow
 
 
@@ -194,21 +194,19 @@ class Bar(MonitorWindow):
         volume_icon_label = text("󰕾", "icon")
         bell_label = text("󰂚", "icon")
         # Screen Mirroring shows only while the receiver is on: the desktop is discoverable on the network
-        mirror_icon = text("󰄘", "icon")
-        mirror_icon.set_no_show_all(True)
+        mirror_glyph = text("󰄘", "icon")
+        mirror_glyph.set_no_show_all(True)
         # the iPhone shows only while it is linked: the glyph is the answer to "is my phone connected"
         phone_icon = text("󰄜", "icon")
         phone_icon.set_no_show_all(True)
         cluster = Button(
-            child=Box(spacing=10, children=[mirror_icon, phone_icon, net_icon, volume_icon_label, bell_label]),
+            child=Box(spacing=10, children=[mirror_glyph, phone_icon, net_icon, volume_icon_label, bell_label]),
             style_classes=("bar-button", "cc-slot"),
             tooltip_text="Control Center",
             on_clicked=lambda button: control.toggle_at(button),
         )
         cluster.add_events(Gdk.EventMask.SCROLL_MASK)
-        # same cap as ~/.config/i3/scripts/volume.sh (200%)
-        cluster.connect("scroll-event", lambda _widget, event: run(
-            "wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", "5%+" if scroll_up(event) else "5%-") or True)
+        cluster.connect("scroll-event", lambda _widget, event: set_volume("5%+" if scroll_up(event) else "5%-") or True)
         cluster.connect("button-press-event", lambda _widget, event: event.button == 2 and (toggle_mute() or True))
         control.slot = cluster
         control.connect("show", lambda *_: flag(cluster, "open", True))
@@ -271,10 +269,10 @@ class Bar(MonitorWindow):
 
         def update_mirror(value: dict[str, Any]) -> None:
             state = value.get("state")
-            mirror_icon.set_visible(state != "off")
-            mirror_icon.set_text("󰄙" if state == "connected" else "󰞊" if state == "error" else "󰄘")
-            flag(mirror_icon, "live", state == "connected")
-            flag(mirror_icon, "warn", state == "error")
+            mirror_glyph.set_visible(state != "off")
+            mirror_glyph.set_text(mirror_icon(state))
+            flag(mirror_glyph, "live", state == "connected")
+            flag(mirror_glyph, "warn", state == "error")
 
         def update_battery(value: dict[str, Any] | None) -> None:
             battery_stat.set_visible(value is not None)

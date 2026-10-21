@@ -27,7 +27,7 @@ class Control(Module):
                 panels["music"].player,
                 shell.mirror,
                 shell.tether,
-                panels["bluetooth"].bluez,
+                shell.bluez,
                 {name: panels[name].pages[index] for name in ("network", "bluetooth", "phone", "display", "sound")},
                 lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
             )

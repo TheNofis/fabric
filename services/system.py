@@ -16,11 +16,11 @@ from typing import Any
 import gi
 
 gi.require_version("GUdev", "1.0")
-from gi.repository import Gio, GLib, GUdev
+from gi.repository import GLib, GUdev
 
 from services.state import PollingState, State
 from services import mock
-from shared.widgets import run
+from shared.widgets import capture, run
 
 
 class ClockState(PollingState):
@@ -273,21 +273,13 @@ class BacklightState(PollingState):
         self.ddc(["setvcp", "10", str(round(value * self.ddc_max / 100)), "--noverify"], lambda _out: self.ddc_flush())
 
     def ddc(self, args: list[str], done) -> None:
-        try:
-            process = Gio.Subprocess.new(["ddcutil", *args], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
-        except GLib.Error:
-            return  # ddcutil not installed
         self.ddc_busy = True
 
-        def finish(process, result):
+        def finish(ok: bool, out: str, _error: str) -> None:  # not ok: ddcutil failed or isn't installed
             self.ddc_busy = False
-            try:
-                ok, out, _ = process.communicate_utf8_finish(result)
-            except GLib.Error:
-                out = ""
-            done(out if process.get_successful() else "")
+            done(out if ok else "")
 
-        process.communicate_utf8_async(None, None, finish)
+        capture(["ddcutil", *args], finish)
 
     def ddc_read(self, out: str) -> None:
         # --brief: "VCP 10 C 70 100"

@@ -8,7 +8,7 @@ from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
-from gi.repository import Gdk, Gtk, Pango
+from gi.repository import Gdk, Gtk
 
 from shared.ui.month import grid_days, month_start
 from services import mock
@@ -17,7 +17,7 @@ from modules.dayline.store import up_next
 from modules.dayline.times import relative
 from services.system import ClockState
 from shared.ui import DateHeading, MonthView
-from shared.widgets import flag, text
+from shared.widgets import flag, line, text
 from shared.window import BarPanel
 
 
@@ -82,10 +82,7 @@ class CalendarWindow(BarPanel):
         for note in coming:
             day = date.fromisoformat(note.day)
             when = text(f"{relative(day, self.today) if abs((day - self.today).days) < 2 else f'{day:%a %d}'} {note.time}".strip(), "cal-when", xalign=0)
-            label = text(note.text, "cal-text", xalign=0)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            label.set_max_width_chars(1)  # the grid, not a long note, sets the width
-            label.set_hexpand(True)
+            label = line(note.text, "cal-text")  # the grid, not a long note, sets the width
             row = Button(child=Box(spacing=10, children=[when, label]), style_classes=("cal-note",), on_clicked=lambda *_, day=day: self.open_day(day))
             row.set_can_focus(False)
             flag(row, "overdue", note.overdue(now))
