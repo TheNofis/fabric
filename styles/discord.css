@@ -1,0 +1,666 @@
+/**
+ * @name Fabric Glass
+ * @author TheNofis
+ * @version 2.0.0
+ * @description Discord in the Fabric shell's material: the window is one pane of the same glass as the bar and st, servers run across the top like the bar's workspaces, colour only means state.
+ * @source https://github.com/TheNofis/fabric
+ **/
+
+/* Needs Vencord > Settings > "Enable window transparency" (settings.json "transparent": true) and the
+   Hyprland blur rule for vesktop (hypr/conf/rules.lua). Colours mirror styles/tokens.css; change them there
+   first, then here. */
+
+/* ── Tokens: styles/tokens.css, spelled in CSS ─────────────────────────────── */
+:root {
+    --fb-surface: rgb(99 99 102 / 0.16);        /* @surface: alpha(@glass #636366, 0.16), the window itself */
+    --fb-material: rgb(35 35 37 / 0.90);        /* @menu, nearly opaque: popouts float over text, not wallpaper */
+    --fb-fg: #F5F5F7;
+    --fb-muted: rgb(245 245 247 / 0.64);
+    --fb-subtle: rgb(245 245 247 / 0.45);
+    --fb-icon: rgb(245 245 247 / 0.85);
+    --fb-card: rgb(255 255 255 / 0.06);
+    --fb-card-hover: rgb(255 255 255 / 0.10);
+    --fb-card-border: rgb(255 255 255 / 0.08);
+    --fb-border: rgb(255 255 255 / 0.10);
+    --fb-edge: rgb(255 255 255 / 0.12);
+    --fb-highlight: rgb(255 255 255 / 0.07);
+    --fb-press: rgb(0 0 0 / 0.25);
+    --fb-accent: #0A84FF;
+    --fb-accent-fill: #0071E3;                  /* under white text: 4.7:1 */
+    --fb-accent-press: #005BB5;
+    --fb-link: #409CFF;                         /* st color4: the accent lifted for text on glass */
+    --fb-critical: #FF453A;
+    --fb-critical-fill: #D93A30;
+    --fb-warning: #FF9F0A;
+    --fb-green: #30D158;
+    --fb-info: #64D2FF;
+    --fb-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --fb-lift: 0 16px 36px rgb(0 0 0 / 0.45);
+    --fb-guildbar: 52px;
+}
+
+/* ── Discord's palette, remapped. Doubled class beats Discord's own .theme-dark ── */
+.theme-dark.theme-dark,
+.theme-darker.theme-darker,
+.theme-midnight.theme-midnight {
+    --font-primary: "Inter Variable", "Inter", "Noto Sans", sans-serif;
+    --font-display: "Inter Variable", "Inter", "Noto Sans", sans-serif;
+    --font-headline: "Inter Variable", "Inter", "Noto Sans", sans-serif;
+    --font-code: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+
+    /* everything that was a layer of grey is now the one pane of glass */
+    --background-base-lowest: transparent;
+    --background-base-lower: transparent;
+    --background-base-low: transparent;
+    --background-secondary-alt: transparent;
+    --app-frame-background: transparent;
+    --home-background: transparent;
+    --chat-background: transparent;
+    --chat-background-default: transparent;
+    --bg-surface-raised: var(--fb-card);
+    --background-accent: var(--fb-card-hover);
+    --background-surface-high: var(--fb-material);
+    --background-surface-higher: var(--fb-material);
+    --background-surface-highest: var(--fb-material);
+    --modal-background: var(--fb-material);
+    --modal-footer-background: transparent;
+    --background-scrim: rgb(0 0 0 / 0.35);
+    --card-background-default: var(--fb-card);
+    --card-secondary-bg: var(--fb-card);
+    --card-border-default: var(--fb-card-border);
+    --background-code: rgb(255 255 255 / 0.05);
+
+    --background-mod-muted: rgb(255 255 255 / 0.04);
+    --background-mod-subtle: var(--fb-card);
+    --background-mod-normal: var(--fb-card-hover);
+    --background-mod-strong: rgb(255 255 255 / 0.14);
+    --interactive-background-hover: var(--fb-card);
+    --interactive-background-active: var(--fb-press);
+    --interactive-background-selected: rgb(255 255 255 / 0.12);
+
+    --border-subtle: var(--fb-card-border);
+    --border-muted: rgb(255 255 255 / 0.06);
+    --border-normal: var(--fb-border);
+    --border-strong: rgb(255 255 255 / 0.16);
+    --border-focus: var(--fb-accent);
+    --app-frame-border: transparent;
+    --chat-border: var(--fb-card-border);
+
+    --text-default: var(--fb-fg);
+    --text-strong: #FFFFFF;
+    --text-muted: var(--fb-muted);
+    --text-subtle: var(--fb-subtle);
+    --text-link: var(--fb-link);
+    --text-brand: var(--fb-link);
+    --channels-default: var(--fb-muted);
+    --chat-text-muted: var(--fb-muted);
+    --interactive-text-default: var(--fb-muted);
+    --interactive-text-hover: var(--fb-fg);
+    --interactive-text-active: #FFFFFF;
+    --interactive-icon-default: var(--fb-icon);
+    --interactive-icon-hover: #FFFFFF;
+    --interactive-icon-active: #FFFFFF;
+    --interactive-muted: rgb(245 245 247 / 0.32);
+    --icon-default: var(--fb-icon);
+    --icon-muted: var(--fb-muted);
+    --icon-subtle: var(--fb-subtle);
+    --icon-strong: #FFFFFF;
+    --icon-brand: var(--fb-link);
+    --icon-link: var(--fb-link);
+
+    /* the only blue is commitment: primary actions, focus, links, the switch's on state */
+    --brand-500: var(--fb-accent);
+    --brand-560: var(--fb-accent-fill);
+    --brand-600: var(--fb-accent-press);
+    --brand-360: #6CB4FF;
+    --background-brand: var(--fb-accent-fill);
+    --control-brand-foreground: var(--fb-link);
+    --control-brand-foreground-new: var(--fb-link);
+    --control-primary-background-default: var(--fb-accent-fill);
+    --control-primary-background-hover: var(--fb-accent);
+    --control-primary-background-active: var(--fb-accent-press);
+    --control-primary-border-default: transparent;
+    --control-primary-border-hover: transparent;
+    --control-primary-border-active: transparent;
+    --control-secondary-background-default: var(--fb-card-hover);
+    --control-secondary-background-hover: rgb(255 255 255 / 0.16);
+    --control-secondary-background-active: var(--fb-press);
+    --control-secondary-border-default: transparent;
+    --control-secondary-border-hover: transparent;
+    --control-secondary-border-active: transparent;
+    --control-critical-primary-background-default: var(--fb-critical-fill);
+    --control-critical-primary-background-hover: var(--fb-critical);
+    --control-critical-primary-background-active: #B32E26;
+    --control-icon-only-background-hover: var(--fb-card-hover);
+    --control-icon-only-background-active: var(--fb-press);
+    --control-connected-background-default: #248A3D;
+    --control-connected-background-hover: var(--fb-green);
+
+    --input-background-default: var(--fb-card);
+    --input-border-default: var(--fb-border);
+    --input-border-hover: rgb(255 255 255 / 0.16);
+    --input-border-active: var(--fb-accent);
+    --input-placeholder-text-default: var(--fb-subtle);
+    --input-text-default: var(--fb-fg);
+
+    --switch-background-default: rgb(255 255 255 / 0.18);
+    --switch-background-hover: rgb(255 255 255 / 0.26);
+    --switch-background-active: rgb(255 255 255 / 0.26);
+    --switch-background-selected-default: var(--fb-accent-fill);
+    --switch-background-selected-hover: var(--fb-accent);
+    --switch-border-default: transparent;
+    --switch-border-hover: transparent;
+    --switch-border-selected-default: transparent;
+    --switch-border-selected-hover: transparent;
+    --switch-thumb-background-default: #FFFFFF;
+    --switch-thumb-background-selected-default: #FFFFFF;
+
+    /* state colours: Apple system hues, the same the bar uses */
+    --status-positive: var(--fb-green);
+    --status-positive-background: var(--fb-green);
+    --status-warning: var(--fb-warning);
+    --status-warning-background: var(--fb-warning);
+    --status-danger: var(--fb-critical);
+    --status-danger-background: var(--fb-critical-fill);
+    --icon-status-online: var(--fb-green);
+    --icon-status-idle: var(--fb-warning);
+    --icon-status-dnd: var(--fb-critical);
+    --icon-status-offline: rgb(245 245 247 / 0.40);
+    --icon-feedback-critical: var(--fb-critical);
+    --icon-feedback-warning: var(--fb-warning);
+    --icon-feedback-positive: var(--fb-green);
+    --icon-feedback-info: var(--fb-info);
+    --icon-feedback-notification: var(--fb-critical-fill);
+    --background-feedback-notification: var(--fb-critical-fill);
+    --icon-voice-connected: var(--fb-green);
+    --icon-voice-speaking: var(--fb-green);
+
+    /* being addressed is a state: the bar's warm flag colour, faint enough to read through */
+    --mention-background: rgb(10 132 255 / 0.18);
+    --mention-foreground: #8EC3FF;
+    --message-background-hover: rgb(255 255 255 / 0.03);
+    --message-mentioned-background-default: rgb(255 159 10 / 0.08);
+    --message-mentioned-background-hover: rgb(255 159 10 / 0.12);
+    --message-highlight-background-default: rgb(10 132 255 / 0.10);
+    --message-highlight-background-hover: rgb(10 132 255 / 0.14);
+    --background-message-highlight: rgb(10 132 255 / 0.10);
+
+    --reaction-background-default: var(--fb-card);
+    --reaction-background-hover: var(--fb-card-hover);
+    --reaction-border-default: transparent;
+    --reaction-border-hover: var(--fb-border);
+    --reaction-background-reacted-default: rgb(10 132 255 / 0.16);
+    --reaction-background-reacted-hover: rgb(10 132 255 / 0.22);
+    --reaction-border-reacted-default: rgb(10 132 255 / 0.55);
+
+    --scrollbar-thin-thumb: rgb(255 255 255 / 0.16);
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: rgb(255 255 255 / 0.16);
+    --scrollbar-auto-track: transparent;
+    --scrollbar-auto-scrollbar-color-thumb: rgb(255 255 255 / 0.16);
+    --scrollbar-auto-scrollbar-color-track: transparent;
+}
+
+/* ── The pane: transparent window, one tint, the compositor's blur behind it ── */
+html,
+body,
+#app-mount {
+    background: transparent !important;
+}
+
+[class*="bg__"] {
+    background: var(--fb-surface) !important;
+}
+
+[class*="app__"],
+[class*="sidebar__"],
+[class*="sidebarList__"],
+nav[class*="privateChannels_"],
+nav[class*="container__"],
+[class*="guilds__"],
+main[class*="container__"],
+[class*="chat__"],
+[class*="chatContent_"],
+[class*="tabBody_"],
+section[class*="container__"][class*="themed__"],
+[class*="membersWrap_"],
+[class*="members_"],
+aside[class*="profilePanel_"],
+[class*="nowPlayingColumn_"] {
+    background: transparent !important;
+}
+
+[class*="sidebar__"]::after {
+    display: none !important;
+}
+
+::selection {
+    background: rgb(10 132 255 / 0.45);
+    color: #FFFFFF;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+    caret-color: var(--fb-accent);
+}
+
+code,
+pre,
+[class*="codeContainer_"] {
+    font-family: var(--font-code);
+}
+
+time,
+[class*="timestamp_"],
+[class*="numberBadge_"] {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Servers across the top, like the bar's workspaces ──────────────────────── */
+[class*="base__"]:has(> [class*="content__"] nav[class*="guilds__"]) {
+    --custom-guild-list-width: 0px;
+    grid-template-rows: [top] var(--custom-app-top-bar-height) [guildbar] var(--fb-guildbar) [titleBarEnd] min-content [noticeEnd] 1fr [end];
+    grid-template-areas:
+        "titleBar titleBar titleBar"
+        ". . ."
+        "guildsList notice notice"
+        "guildsList channelsList page";
+}
+
+nav[class*="guilds__"] {
+    position: fixed !important;
+    top: var(--custom-app-top-bar-height);
+    left: 0;
+    width: 100vw !important;
+    height: var(--fb-guildbar);
+    z-index: 3;
+}
+
+/* The wheel only scrolls a column, so the bar stays Discord's own column, turned on its side: rotated
+   -90deg about its corner it runs left to right, the wheel still scrolls it, its left pill lands under
+   each icon and folders open along the bar. The icons turn back +90deg. */
+nav[class*="guilds__"] {
+    --custom-guild-list-width: var(--fb-guildbar);  /* the column's width is the bar's height */
+}
+
+nav[class*="guilds__"] [class*="scroller_"] {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: var(--fb-guildbar) !important;
+    height: 100vw !important;
+    padding: 10px 0 !important;
+    transform-origin: 0 0;
+    transform: translateY(var(--fb-guildbar)) rotate(-90deg);
+    scrollbar-width: none;
+}
+
+nav[class*="guilds__"] [class*="listItem_"] > span,
+nav[class*="guilds__"] [class*="folderHeader_"] {
+    transform: rotate(90deg);
+}
+
+nav[class*="guilds__"] [class*="listItem_"] > [class*="wrapper_"][class*="overlay_"] [class*="item_"] {
+    background: var(--fb-fg) !important;
+}
+
+nav[class*="guilds__"] [class*="guildSeparator_"] {
+    background: var(--fb-edge);
+}
+
+/* scroll arrows and the mention footer are built for an upright column */
+nav[class*="guilds__"] [class*="unreadMentionsIndicator"],
+nav[class*="guilds__"] [class*="unreadMentionsFixedFooter_"] {
+    display: none !important;
+}
+
+/* Discord offsets it by the 72px column's padding; in the 52px column it centres on the 40px icons */
+nav[class*="guilds__"] [class*="folderGroupBackground_"] {
+    inset-inline: 2px auto !important;
+    width: 48px !important;
+    background: var(--fb-card) !important;
+    border-radius: 12px;
+    box-shadow: inset 0 1px var(--fb-highlight);
+}
+
+nav[class*="guilds__"] [class*="circleIconButton_"] {
+    background: var(--fb-card);
+    color: var(--fb-icon);
+}
+
+nav[class*="guilds__"] [class*="circleIconButton_"]:hover {
+    background: var(--fb-card-hover);
+    color: #FFFFFF;
+}
+
+[class*="base__"][data-fullscreen="true"] nav[class*="guilds__"] {
+    display: none !important;
+}
+
+/* ── Title bar: text on the glass ───────────────────────────────────────────── */
+[class*="bar_"][class*="theme-dark"] {
+    background: transparent !important;
+}
+
+/* ── Channel list: rows on the glass, the shell's row language ─────────────── */
+[class*="sidebarList__"] {
+    border: 0 !important;
+    border-radius: 0 !important;
+}
+
+[class*="sidebarList__"] [class*="header_"],
+[class*="sidebarList__"] [class*="searchBar_"] {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+}
+
+[class*="sidebarList__"] [class*="searchBar_"] button,
+[class*="sidebarList__"] [class*="searchBar_"] [class*="button_"] {
+    background: var(--fb-card);
+    border: 1px solid var(--fb-border);
+    border-radius: 8px;
+    box-shadow: inset 0 1px var(--fb-highlight);
+    color: var(--fb-muted);
+}
+
+/* channel and DM rows: hover is a faint fill, the open one carries the thumb */
+[class*="containerDefault_"] [class*="link_"],
+[class*="sidebarList__"] li [class*="interactive_"],
+[class*="sidebarList__"] a[class*="link_"] {
+    border-radius: 8px;
+    transition: background-color 160ms var(--fb-ease), color 160ms var(--fb-ease);
+}
+
+[class*="sidebarList__"] [class*="selected_"] > [class*="interactive_"],
+[class*="sidebarList__"] [class*="interactiveSelected_"],
+[class*="sidebarList__"] [class*="modeSelected_"] [class*="link_"],
+[class*="sidebarList__"] [class*="selected_"][class*="interactive_"] {
+    background: rgb(245 245 247 / 0.12) !important;
+    box-shadow: inset 0 1px var(--fb-highlight);
+}
+
+/* the account dock floats over the list's tail: the floating material, like every popout */
+section[class*="panels__"] {
+    background: var(--fb-material) !important;
+    border: 1px solid var(--fb-edge) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.30), inset 0 1px var(--fb-highlight);
+    -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    backdrop-filter: blur(30px) saturate(1.8);
+}
+
+/* ── The page: chat and its columns sit on a lighter pane, concentric with the window ── */
+[class*="page__"] {
+    width: calc(100% - 8px);
+    height: calc(100% - 8px);
+    border: 1px solid var(--fb-card-border);
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.04);
+    box-shadow: inset 0 1px var(--fb-highlight);
+    overflow: hidden;
+}
+
+section[class*="title_"],
+[class*="subtitleContainer_"] section,
+section[class*="container__"][class*="themed__"] {
+    background: transparent !important;
+    border-bottom: 1px solid var(--fb-card-border) !important;
+    box-shadow: none !important;
+}
+
+[class*="membersWrap_"],
+aside[class*="profilePanel_"],
+[class*="nowPlayingColumn_"] {
+    border-left: 1px solid var(--fb-card-border) !important;
+}
+
+[class*="members_"] [class*="member_"] [class*="layout_"] {
+    border-radius: 8px;
+}
+
+/* the composer: the shell's in-panel input box */
+[class*="channelTextArea_"] {
+    background: var(--fb-card) !important;
+    border: 1px solid var(--fb-border) !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 1px var(--fb-highlight) !important;
+    transition: border-color 160ms var(--fb-ease), background-color 160ms var(--fb-ease);
+}
+
+[class*="channelTextArea_"]:focus-within {
+    border-color: rgb(10 132 255 / 0.70) !important;
+}
+
+[class*="channelTextArea_"] [class*="scrollableContainer_"],
+[class*="channelBottomBarArea_"],
+form[class*="form_"],
+form[class*="form_"]::before {
+    background: transparent !important;
+}
+
+/* messages read straight off the pane; mentions keep only their tint */
+[class*="messageListItem_"] [class*="mentioned_"]::before,
+[class*="message__"][class*="mentioned_"]::before {
+    display: none;
+}
+
+[class*="embedFull_"],
+[class*="attachment_"]:not([class*="attachmentContainer_"]) {
+    background: var(--fb-card) !important;
+    border: 1px solid var(--fb-card-border) !important;
+    border-radius: 10px !important;
+}
+
+code[class*="inline"],
+[class*="markup_"] code {
+    background: rgb(255 255 255 / 0.08);
+    border: 0;
+    border-radius: 4px;
+}
+
+[class*="markup_"] pre,
+[class*="codeContainer_"] {
+    background: rgb(255 255 255 / 0.05) !important;
+    border: 1px solid var(--fb-card-border) !important;
+    border-radius: 8px !important;
+}
+
+[class*="markup_"] pre code {
+    background: transparent;
+    border: 0;
+}
+
+/* the gradients Discord paints to hide content scrolling under fixed bars: on glass they read as smudges */
+[class*="scrollerSpacer_"],
+[class*="typing_"]::before,
+[class*="jumpToPresentBar_"],
+[class*="newMessagesBar_"] {
+    box-shadow: none;
+}
+
+[class*="newMessagesBar_"],
+[class*="jumpToPresentBar_"] {
+    background: var(--fb-material) !important;
+    border: 1px solid var(--fb-edge);
+    border-radius: 999px !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+}
+
+/* ── Floating material: menus, popouts, tooltips, modals ─────────────────────── */
+[class*="menu_"][role="menu"],
+[role="menu"][class*="menu_"],
+div[class*="layer_"] > [class*="menu_"],
+[class*="userPopoutOuter_"],
+[class*="userPopout_"],
+[class*="popover_"][class*="userProfile"],
+[class*="autocomplete_"],
+[class*="contentWrapper__"][class*="expressionPicker"],
+[class*="positionContainer_"] [class*="contentWrapper_"],
+[class*="emojiPicker_"],
+[class*="browser_"][class*="popout"],
+[class*="messagesPopoutWrap_"],
+[class*="recentMentionsPopout_"],
+[class*="searchResultsWrap_"],
+[class*="quickswitcher_"],
+[role="dialog"][class*="root_"],
+[class*="modal_"][class*="root_"] {
+    background: var(--fb-material) !important;
+    border: 1px solid var(--fb-edge) !important;
+    box-shadow: var(--fb-lift), inset 0 1px rgb(255 255 255 / 0.10) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    backdrop-filter: blur(30px) saturate(1.8);
+}
+
+/* profiles paint their ground from --background-base-lower, transparent here: give them the material.
+   A profile with its own Nitro theme keeps its gradient, which is opaque already. */
+.user-profile-modal-v2:not(.custom-user-profile-theme),
+.user-profile-popout:not(.custom-user-profile-theme) {
+    background: var(--fb-material) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    backdrop-filter: blur(30px) saturate(1.8);
+}
+
+[class*="menu_"][role="menu"] {
+    border-radius: 10px !important;
+    padding: 5px !important;
+}
+
+[class*="menu_"][role="menu"] [class*="scroller_"] {
+    padding: 0 !important;
+}
+
+[class*="menu_"] [class*="item_"] {
+    border-radius: 6px;
+    margin: 0;
+}
+
+[class*="menu_"] [class*="item_"][class*="focused_"] {
+    background: rgb(245 245 247 / 0.12) !important;
+    color: var(--fb-fg) !important;
+}
+
+[class*="menu_"] [class*="colorDanger_"][class*="focused_"] {
+    background: var(--fb-critical-fill) !important;
+    color: #FFFFFF !important;
+}
+
+[class*="menu_"] [class*="separator_"] {
+    border-color: var(--fb-card-border) !important;
+    margin: 4px 6px;
+}
+
+[role="dialog"][class*="root_"],
+[class*="modal_"][class*="root_"] {
+    border-radius: 18px !important;
+}
+
+[class*="backdrop_"][style*="background"] {
+    background: rgb(0 0 0 / 0.35) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* tooltips: the shell's tooltip, made denser since it floats over text, not wallpaper */
+[class*="tooltip_"][role="tooltip"],
+[class*="tooltipPrimary_"] {
+    background: rgb(35 35 37 / 0.92) !important;
+    border: 1px solid var(--fb-edge);
+    border-radius: 8px !important;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.40), inset 0 1px var(--fb-highlight) !important;
+    color: var(--fb-fg) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+}
+
+[class*="tooltipPointer_"],
+[class*="tooltipPointerBg_"] {
+    display: none !important;
+}
+
+/* ── Controls: the shell's pills ───────────────────────────────────────────── */
+button[class*="button_"][class*="lookFilled_"],
+button[class*="button_"][class*="hasText_"],
+button[class*="button__"][data-mana-component="button"] {
+    border-radius: 999px;
+    transition: background-color 160ms var(--fb-ease), color 160ms var(--fb-ease);
+}
+
+button:active {
+    transition-duration: 0ms !important;
+}
+
+:focus-visible {
+    outline: 2px solid rgb(10 132 255 / 0.60) !important;
+    outline-offset: 1px;
+}
+
+/* ── Settings: the full-screen layer reads as the same pane ─────────────────── */
+[class*="standardSidebarView_"],
+[class*="sidebarRegion_"],
+[class*="sidebarRegionScroller_"],
+[class*="contentRegion_"],
+[class*="contentRegionScroller_"],
+[class*="contentColumn_"],
+[class*="layers_"] > [class*="layer_"] {
+    background: transparent !important;
+}
+
+/* with no opaque ground the app would show through full-window settings: hide it while they are open.
+   The :has() styles only #app-mount itself; a descendant selector after it (#app-mount:has(..) .x) made
+   every DOM change in Discord restyle the whole app (75ms per new message instead of 0.4ms). */
+#app-mount:has([data-mana-component="layer-modal"]) {
+    --fb-app-opacity: 0;
+}
+
+[class*="baseLayer_"] {
+    opacity: var(--fb-app-opacity, 1) !important;
+}
+
+[class*="sidebarRegion_"] [class*="item_"][class*="themed_"] {
+    border-radius: 8px;
+}
+
+[class*="sidebarRegion_"] [class*="selected_"][class*="themed_"] {
+    background: rgb(245 245 247 / 0.12) !important;
+    color: var(--fb-fg) !important;
+}
+
+/* ── Vencord ───────────────────────────────────────────────────────────────── */
+.vc-addon-card,
+.vc-card-base,
+#vc-spotify-player {
+    background: var(--fb-card) !important;
+    border: 1px solid var(--fb-card-border) !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 1px var(--fb-highlight);
+}
+
+#vc-spotify-player {
+    --vc-spotify-green: var(--fb-green);
+    margin: 0 0 6px;
+}
+
+/* ── Scrollbars: thin, the bar's white at low alpha ─────────────────────────── */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.16);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(255 255 255 / 0.28);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
