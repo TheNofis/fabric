@@ -16,8 +16,8 @@
     --fb-surface: rgb(99 99 102 / 0.16);        /* @surface: alpha(@glass #636366, 0.16), the window itself */
     --fb-material: rgb(35 35 37 / 0.90);        /* @menu, nearly opaque: popouts float over text, not wallpaper */
     --fb-fg: #F5F5F7;
-    --fb-muted: rgb(245 245 247 / 0.64);
-    --fb-subtle: rgb(245 245 247 / 0.45);
+    --fb-muted: rgb(245 245 247 / 0.70);
+    --fb-subtle: rgb(245 245 247 / 0.56);
     --fb-icon: rgb(245 245 247 / 0.85);
     --fb-card: rgb(255 255 255 / 0.06);
     --fb-card-hover: rgb(255 255 255 / 0.10);
@@ -30,10 +30,13 @@
     --fb-accent-fill: #0071E3;                  /* under white text: 4.7:1 */
     --fb-accent-press: #005BB5;
     --fb-link: #409CFF;                         /* st color4: the accent lifted for text on glass */
+    --fb-mention: #8EC3FF;
     --fb-critical: #FF453A;
     --fb-critical-fill: #D93A30;
+    --fb-critical-press: #B32E26;
     --fb-warning: #FF9F0A;
     --fb-green: #30D158;
+    --fb-green-fill: #248A3D;
     --fb-info: #64D2FF;
     --fb-ease: cubic-bezier(0.32, 0.72, 0, 1);
     --fb-lift: 0 16px 36px rgb(0 0 0 / 0.45);
@@ -135,10 +138,10 @@
     --control-secondary-border-active: transparent;
     --control-critical-primary-background-default: var(--fb-critical-fill);
     --control-critical-primary-background-hover: var(--fb-critical);
-    --control-critical-primary-background-active: #B32E26;
+    --control-critical-primary-background-active: var(--fb-critical-press);
     --control-icon-only-background-hover: var(--fb-card-hover);
     --control-icon-only-background-active: var(--fb-press);
-    --control-connected-background-default: #248A3D;
+    --control-connected-background-default: var(--fb-green-fill);
     --control-connected-background-hover: var(--fb-green);
 
     --input-background-default: var(--fb-card);
@@ -182,7 +185,7 @@
 
     /* being addressed is a state: the bar's warm flag colour, faint enough to read through */
     --mention-background: rgb(10 132 255 / 0.18);
-    --mention-foreground: #8EC3FF;
+    --mention-foreground: var(--fb-mention);
     --message-background-hover: rgb(255 255 255 / 0.03);
     --message-mentioned-background-default: rgb(255 159 10 / 0.08);
     --message-mentioned-background-hover: rgb(255 159 10 / 0.12);
@@ -340,8 +343,12 @@ nav[class*="guilds__"] [class*="guildSeparator_"] {
     background: var(--fb-edge);
 }
 
-/* scroll arrows and the mention footer are built for an upright column */
-nav[class*="guilds__"] [class*="unreadMentionsIndicator"],
+/* keep unread mention indicators visible as compact pills instead of hiding scrolled mentions */
+nav[class*="guilds__"] [class*="unreadMentionsIndicator"] {
+    background: var(--fb-critical-fill);
+    color: white;
+    border-radius: 999px;
+}
 nav[class*="guilds__"] [class*="unreadMentionsFixedFooter_"] {
     display: none !important;
 }
@@ -619,7 +626,7 @@ button:active {
 }
 
 :focus-visible {
-    outline: 2px solid rgb(10 132 255 / 0.60) !important;
+    outline: 2px solid var(--fb-accent) !important;
     outline-offset: 1px;
 }
 

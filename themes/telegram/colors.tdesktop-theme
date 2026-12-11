@@ -60,7 +60,7 @@ smallCloseIconFgOver: #c7c7cc; // small X icon with mouse over
 radialFg: #ffffff; // default radial loader line (like in Media Viewer when loading a photo)
 radialBg: #00000056; // default radial loader background (like in Media Viewer when loading a photo)
 placeholderFg: #8e8e93; // default input field placeholder when field is not focused (like in phone input field when you log in)
-placeholderFgActive: #636366; // default input field placeholder when field is focused
+placeholderFgActive: #8e8e93; // default input field placeholder when field is focused
 inputBorderFg: #3a3a3c; // default input field bottom border (like in code input field when you log in and field is not focused)
 filterInputBorderFg: #0a84ff; // default rounded input field border (like in chats list search field when field is focused)
 filterInputActiveBg: #2c2c2e; // default rounded input field active background (like in chats list search field when field is focused)
@@ -315,7 +315,7 @@ historyScrollBg: #ffffff0a; // scroll bar background (adjusted)
 historyScrollBgOver: #ffffff14; // scroll bar background with mouse over the scroll bar (adjusted)
 msgInBg: #2c2c2e; // inbox message background
 msgInBgSelected: #253f5c; // inbox selected message background (and background of selected text in those messages)
-msgOutBg: #3a3a3c; // outbox message background
+msgOutBg: #224060; // outbox message background (tinted Graphite blue, matching msgOutBgSelected)
 msgOutBgSelected: #2f4a67; // outbox selected message background (and background of selected text in those messages)
 msgSelectOverlay: #0a84ff2e; // overlay which is filling the media parts of selected messages (like in selected photo message)
 msgStickerOverlay: #0a84ff4c; // overlay which is filling the selected sticker message
