@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fabric.widgets.box import Box
+from fabric.widgets.button import Button
 from gi.repository import GLib, Gtk
 
 from shared.ui.controls import Tween
-from shared.widgets import flag, text
+from shared.widgets import cursor, flag, text
 
 Rect = tuple[float, float, float, float]
 
@@ -91,14 +93,24 @@ class Glider:
 
 class Segmented(Box):
     """Equal segments with no seams; the picked one sits under a Glider thumb
-    (.ui-segmented-thumb: the bar's focused-workspace fill) while the labels crossfade."""
+    (.ui-segmented-thumb: the bar's focused-workspace fill) while the labels crossfade.
+    Pass `on_select` to make segments clickable and Tab-focusable."""
 
-    def __init__(self, options: tuple[str, ...], *classes: str):
+    def __init__(self, options: tuple[str, ...], *classes: str, on_select: Callable[[str], Any] | None = None):
         self.options = options
         self.items = [text(option, "ui-segment") for option in options]
-        for label in self.items:
-            label.set_hexpand(True)
-        super().__init__(homogeneous=True, h_expand=True, style_classes=("ui-segmented", *classes), children=self.items)
+        if on_select is None:
+            for label in self.items:
+                label.set_hexpand(True)
+            children: list[Gtk.Widget] = list(self.items)
+        else:
+            children = []
+            for option, label in zip(options, self.items):
+                btn = cursor(Button(child=label, style_classes=("ui-segment-btn",), on_clicked=lambda _w, opt=option: on_select(opt)), "pointer")
+                btn.set_hexpand(True)
+                children.append(btn)
+        super().__init__(h_expand=True, style_classes=("ui-segmented", *classes), children=children)
+        self.set_homogeneous(True)  # Fabric's Box ignores homogeneous=True in __init__
         self.glider = Glider(self, "ui-segmented-thumb")
 
     def select(self, option: str, animate: bool = True) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from modules.base import Module
 from modules.control.window import ControlWindow
+from shared.window import focused_monitor
 
 
 class Control(Module):
@@ -20,6 +21,7 @@ class Control(Module):
             ControlWindow(
                 monitor,
                 shell.network,
+                shell.hotspot,
                 shell.audio,
                 panels["sound"].state,
                 shell.backlight,
@@ -29,12 +31,13 @@ class Control(Module):
                 shell.tether,
                 shell.bluez,
                 {name: panels[name].pages[index] for name in ("network", "bluetooth", "phone", "display", "sound")},
-                lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
+                getattr(panels.get("notifications"), "hub", None),
             )
             for index, monitor in enumerate(shell.monitors)
         ]
 
     def activate(self) -> None:
-        window = self.windows[0]
+        target = focused_monitor([w.monitor for w in self.windows])
+        window = next((w for w in self.windows if w.monitor == target), self.windows[0])
         if window.slot is not None:
             window.toggle_at(window.slot)

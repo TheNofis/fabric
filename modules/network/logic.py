@@ -1,25 +1,20 @@
-"""Network without GTK: nmcli output to networks, saved profiles and links."""
+"""Network without GTK: nmcli output to networks, saved profiles and links (nmcli itself: services/system.py)."""
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
+from services.network import table
+
 MAX_NETWORKS = 8  # ponytail: strongest N only; a scrolled list if a crowded place needs more
-FIELD = re.compile(r"(?<!\\):")
 
 
-def table(raw: str) -> list[list[str]]:
-    """`nmcli -t` output -> rows of fields; terse mode escapes ':' and '\\' inside values."""
-    return [[field.replace("\\:", ":").replace("\\\\", "\\") for field in FIELD.split(line)] for line in raw.splitlines() if line]
-
-
-def networks(raw: str, known: set[str]) -> list[dict[str, Any]]:
+def networks(raw: str, known: set[str], exclude_ssid: str = "") -> list[dict[str, Any]]:
     """One entry per SSID (the strongest access point), connected first, then saved, then by signal."""
     seen: dict[str, dict[str, Any]] = {}
     for in_use, signal, security, ssid in (row for row in table(raw) if len(row) == 4):
-        if not ssid:
-            continue  # hidden network
+        if not ssid or (exclude_ssid and ssid == exclude_ssid):
+            continue  # hidden network or own active hotspot AP
         entry = seen.setdefault(ssid, {"ssid": ssid, "signal": 0, "secure": False, "active": False, "known": ssid in known})
         entry["signal"] = max(entry["signal"], int(signal or 0))
         entry["secure"] |= security not in ("", "--")
@@ -49,6 +44,7 @@ def check() -> None:
     wifi = "*:79:WPA1 WPA2:Home\n :34:WPA2:Home\n :90:--:Cafe\\: Free\n :50::\n :20:WPA2:Work\n :60:WPA2:Home 5G\n"
     assert [(n["ssid"], n["signal"], n["secure"], n["active"], n["known"]) for n in networks(wifi, {"Home", "Work"})] == [
         ("Home", 79, True, True, True), ("Work", 20, True, False, True), ("Cafe: Free", 90, False, False, False), ("Home 5G", 60, True, False, False)]
+    assert [n["ssid"] for n in networks("*:0:WPA2:MyAP\n :70:WPA2:Work\n", set(), exclude_ssid="MyAP")] == ["Work"]
     assert saved("a1:Home\nb2:Cafe: Free\nc3:Home\nd4:\n") == {"Home": ["a1", "c3"], "Cafe: Free": ["b2"]}
     devices = "wlan0:wifi:connected:Home\n9C\\:92:bt:disconnected:\neth0:ethernet:unavailable:\n"
     assert links(devices, "ethernet") == [{"device": "eth0", "state": "unavailable", "connection": ""}]

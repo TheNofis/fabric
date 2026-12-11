@@ -11,48 +11,50 @@ from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from gi.repository import Gdk, Gtk
 
-from services.bluez import Bluez
-from modules.bluetooth.logic import devices as bt_devices, summary
-from modules.music.player import Player
-from modules.network.logic import table
-from modules.network.window import nmcli
-from modules.sound.logic import devices
 from services import mock
+from services.audio import devices, set_volume, toggle_mute
+from services.bluez import Bluez, devices as bt_devices, summary
 from services.display import DisplayState
+from services.hotspot import HotspotState
 from services.monitors import Monitor
+from services.network import read_devices, set_wifi
+from services.player import Player
 from services.state import JsonState, State
 from services.system import BacklightState
 from services.tether import Tether, link
 from shared.ui import VOLUME_MAX, Slider, lift_inner, slider, volume_slider
-from shared.widgets import brightness_icon, capture, flag, line, mirror_icon, network_icon, set_volume, text, toggle_mute, volume_icon, volume_text
+from shared.widgets import battery_level, brightness_icon, cursor, flag, line, mirror_icon, network_icon, text, volume_icon, volume_text
 from shared.window import BarPanel
 
 CHEVRON, BACK = "󰅂", "󰅁"
 SLIDE = 180  # ms, the in-panel slide the calendar's month change uses
 
 
-def tile(on_clicked: Callable[..., Any], on_glyph: Callable[..., Any] | None = None) -> tuple[Button, Gtk.Label, Gtk.Label, Gtk.Label]:
+def tile(on_clicked: Callable[..., Any], on_glyph: Callable[..., Any] | None = None, drill: bool = False) -> tuple[Button, Gtk.Label, Gtk.Label, Gtk.Label]:
     """Toggle tile: a glyph disc lit with the accent while on, title and a detail line.
     on_glyph makes the disc its own button (macOS Bluetooth: the disc switches, the rest opens the page).
-    Tiles take keyboard focus: Tab walks them, Enter or Space presses. -> (tile, glyph, title, detail)"""
+    drill adds a subtle chevron on drill-in tiles so they differ visually from direct toggles. -> (tile, glyph, title, detail)"""
     # line(): the tile, not the SSID or speeds, sets the width
     glyph, title, detail = text("", "cc-glyph"), line("", "cc-title"), line("", "cc-detail")
     disc: Gtk.Widget = glyph
     if on_glyph is not None:
-        disc = Button(child=glyph, style_classes=("cc-disc",), v_align="center", on_clicked=on_glyph)
-    button = Button(
-        child=Box(spacing=10, children=[disc, Box(orientation="v", v_align="center", h_expand=True, children=[title, detail])]),
+        disc = cursor(Button(child=glyph, style_classes=("cc-disc",), v_align="center", on_clicked=on_glyph), "pointer")
+    children: list[Gtk.Widget] = [disc, Box(orientation="v", v_align="center", h_expand=True, children=[title, detail])]
+    if drill:
+        children.append(text(CHEVRON, "cc-chevron"))
+    button = cursor(Button(
+        child=Box(spacing=10, children=children),
         style_classes=("cc-tile",),
         h_expand=True,
         on_clicked=on_clicked,
-    )
+    ), "pointer")
     if on_glyph is not None:
         lift_inner(button)
     return button, glyph, title, detail
 
 
 def head(child: Gtk.Widget, on_clicked: Callable[..., Any], *classes: str) -> Button:
-    return Button(child=child, style_classes=("cc-head", *classes), on_clicked=on_clicked)
+    return cursor(Button(child=child, style_classes=("cc-head", *classes), on_clicked=on_clicked), "pointer")
 
 
 class SliderModule(Box):
@@ -61,7 +63,7 @@ class SliderModule(Box):
 
     def __init__(self, title: str, scale: Slider, open_page: Callable[[], Any], on_icon: Callable[..., Any] | None = None):
         self.detail = line("", "cc-detail", xalign=1)
-        self.icon = Button(style_classes=("cc-icon",), v_align="center")
+        self.icon = cursor(Button(style_classes=("cc-icon",), v_align="center"), "pointer")
         if on_icon is None:
             self.icon.set_sensitive(False)
         else:
@@ -86,18 +88,21 @@ class NowPlaying(Box):
     def __init__(self, player: Player):
         self.disc = text("󰝚", "cc-glyph", "cc-music-disc")
         self.title, self.artist = line("", "cc-title"), line("", "cc-detail")
-        self.play = Button(style_classes=("cc-icon", "cc-music-button"), v_align="center", on_clicked=lambda *_: player.play_pause())
+        self.play = cursor(Button(style_classes=("cc-icon", "cc-music-button"), v_align="center", on_clicked=lambda *_: player.play_pause()), "pointer")
         controls = [
-            Button(label="󰒮", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Previous", on_clicked=lambda *_: player.previous()),
+            cursor(Button(label="󰒮", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Previous", on_clicked=lambda *_: player.previous()), "pointer"),
             self.play,
-            Button(label="󰒭", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Next", on_clicked=lambda *_: player.next()),
+            cursor(Button(label="󰒭", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Next", on_clicked=lambda *_: player.next()), "pointer"),
         ]
         super().__init__(spacing=10, style_classes=("cc-module", "cc-music"), children=[
             self.disc, Box(orientation="v", v_align="center", h_expand=True, children=[self.title, self.artist]), *controls])
         self.set_no_show_all(True)
+        self.connect("map", lambda *_: self.update(player.value))
         player.subscribe(self.update)
 
     def update(self, value: dict[str, Any]) -> None:
+        if not self.get_mapped():
+            return
         status = str(value.get("status", "Stopped"))
         self.set_visible(bool(value.get("players")) and status in ("Playing", "Paused"))
         if not self.get_visible():
@@ -119,6 +124,7 @@ class ControlWindow(BarPanel):
         self,
         monitor: Monitor,
         route: State,
+        hotspot: HotspotState,
         audio: JsonState,
         sound: JsonState,
         backlight: BacklightState,
@@ -128,27 +134,28 @@ class ControlWindow(BarPanel):
         tether: Tether,
         bluez: Bluez,
         pages: dict[str, Gtk.Widget],
-        notifications: Callable[[], Any],
+        notifications: Any,
     ):
         self.notifications = notifications
+        self.hotspot = hotspot
 
         # Wi-Fi like Bluetooth: the disc switches the radio, the tile opens the page. The route (every
         # second) gives the interface and traffic; the network's name and the radio come from nmcli,
         # read only when the panel opens or the route changes
         self.route: dict[str, Any] = {}
-        self.ssid, self.radio, self.has_wifi = "", True, True
-        self.network, self.net_glyph, self.net_title, self.net_detail = tile(lambda *_: self.go("network"), lambda *_: self.toggle_wifi())
+        self.ssid, self.radio, self.has_wifi, self.wifi_error = "", True, True, ""
+        self.network, self.net_glyph, self.net_title, self.net_detail = tile(lambda *_: self.go("network"), lambda *_: self.toggle_wifi(), drill=True)
         # the AirPlay receiver (uxplay); the phone's screen opens in uxplay's own window
         self.mirror = mirror
         self.mirroring, self.mirror_glyph, mirror_title, self.mirror_detail = tile(lambda *_: self.toggle_mirror())
         mirror_title.set_text("Mirroring")  # half a tile: "Screen Mirroring" would cut off
         # the iPhone link: the disc switches it, the tile opens its page
         self.tether = tether
-        self.phone, self.phone_glyph, phone_title, self.phone_detail = tile(lambda *_: self.go("phone"), lambda *_: self.toggle_phone())
+        self.phone, self.phone_glyph, phone_title, self.phone_detail = tile(lambda *_: self.go("phone"), lambda *_: self.toggle_phone(), drill=True)
         phone_title.set_text("iPhone")
         # Bluetooth the macOS way: the disc switches the radio, the tile opens its page
         self.bluez = bluez
-        self.bt, self.bt_glyph, bt_title, self.bt_detail = tile(lambda *_: self.go("bluetooth"), lambda *_: bluez.power(not bluez.value["powered"]))
+        self.bt, self.bt_glyph, bt_title, self.bt_detail = tile(lambda *_: self.go("bluetooth"), lambda *_: bluez.power(not bluez.value["powered"]), drill=True)
         bt_title.set_text("Bluetooth")
 
         self.music = NowPlaying(player)
@@ -161,25 +168,31 @@ class ControlWindow(BarPanel):
         self.display.set_no_show_all(True)  # desktops have no backlight
         self.sound = SliderModule(
             "Sound",
-            # past the 100% mark is boost (.warn); scroll and the i3 keys go on to 200%
+            # past the 100% mark is boost (.warn); scroll and the volume keys go on to 200%
             volume_slider(lambda value: set_volume(f"{value}%")),
             lambda: self.go("sound"),
             toggle_mute,
         )
 
         # notifications and Focus in one tile: the disc silences popups, the tile opens the center
-        self.inbox, self.focus_glyph, inbox_title, self.inbox_detail = tile(lambda *_: self.open_center(), lambda *_: self.toggle_focus())
+        self.inbox, self.focus_glyph, inbox_title, self.inbox_detail = tile(lambda *_: self.open_center(), lambda *_: self.toggle_focus(), drill=True)
         self.focus_glyph.set_text("󰽥")
         inbox_title.set_text("Notifications")
+
+        # the radios pair up, then the phone and what it shows here; one grid keeps both rows on identical columns
+        # (Fabric's Box drops homogeneous=True, so uneven tile interiors like the chevron would drift the center seam)
+        tiles = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=8, row_spacing=8, visible=True)
+        tiles.attach(self.network, 0, 0, 1, 1)
+        tiles.attach(self.bt, 1, 0, 1, 1)
+        tiles.attach(self.phone, 0, 1, 1, 1)
+        tiles.attach(self.mirroring, 1, 1, 1, 1)
 
         home = Box(
             orientation="v",
             spacing=8,
             style_classes=("cc-home",),
             children=[
-                # the radios pair up, then the phone and what it shows here
-                Box(spacing=8, homogeneous=True, children=[self.network, self.bt]),
-                Box(spacing=8, homogeneous=True, children=[self.phone, self.mirroring]),
+                tiles,
                 self.music,
                 self.display,
                 self.sound,
@@ -190,19 +203,37 @@ class ControlWindow(BarPanel):
         self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=False, interpolate_size=True, transition_duration=SLIDE)
         self.stack.add_named(home, "home")
         self.stack.show()  # plain Gtk widget: hidden, it measures 0 when toggle_at places the panel
+        self.back_buttons: dict[str, Button] = {}
+        self.last_focus: Gtk.Widget | None = None
         for name, title in (("network", "Network"), ("bluetooth", "Bluetooth"), ("phone", "iPhone"), ("display", "Display"), ("sound", "Sound")):
             back = head(Box(spacing=6, children=[text(BACK, "cc-back-icon"), text(title, "cc-page-title")]), lambda *_: self.go("home"), "cc-back")
             back.set_tooltip_text("Back to Control Center (Esc)")
+            self.back_buttons[name] = back
             self.stack.add_named(Box(orientation="v", style_classes=("cc-page",), children=[back, pages[name]]), name)
         body = Box(style_classes=("popup", "cc"), children=[self.stack])
-        super().__init__(monitor, "control", body, radius=20, hotkey="s")
+        super().__init__(monitor, "control", body)
         self.slot: Gtk.Widget | None = None  # the bar's status cluster, set by the bar: Super+S drops the panel from it
         # the player and the sound devices are watched only while the panel is open; route and Bluetooth
         # render on show, then on change while open
-        self.connect("show", lambda *_: (self.sync_notifications(), self.read_wifi(), self.update_bluetooth(bluez.value), player.start(), sound.start()))
-        # reopen at home
-        self.connect("hide", lambda *_: (self.stack.set_visible_child_full("home", Gtk.StackTransitionType.NONE), player.stop(), sound.stop()))
+        def on_show(*_: Any) -> None:
+            route.viewers += 1
+            self.sync_notifications()
+            self.read_wifi()
+            hotspot.refresh()
+            self.update_bluetooth(bluez.value)
+            player.start()
+            sound.start()
+
+        def on_hide(*_: Any) -> None:
+            route.viewers = max(0, route.viewers - 1)
+            self.stack.set_visible_child_full("home", Gtk.StackTransitionType.NONE)
+            player.stop()
+            sound.stop()
+
+        self.connect("show", on_show)
+        self.connect("hide", on_hide)
         route.subscribe(self.update_route)
+        hotspot.subscribe(lambda _value: self.get_visible() and self.render_network())
         audio.subscribe(self.update_audio)
         sound.subscribe(self.update_device)
         backlight.subscribe(self.update_brightness)
@@ -210,14 +241,30 @@ class ControlWindow(BarPanel):
         mirror.subscribe(self.update_mirror)
         tether.subscribe(self.update_phone)
         bluez.subscribe(self.update_bluetooth)
+        if notifications is not None:
+            notifications.dnd_state.subscribe(lambda *_: self.get_visible() and self.sync_notifications())
+
+    def attach_slot(self, slot: Gtk.Widget) -> None:
+        self.slot = slot
+        self.connect("show", lambda *_: flag(slot, "open", True))
+        self.connect("hide", lambda *_: flag(slot, "open", False))
 
     def go(self, name: str) -> None:
         if name == self.stack.get_visible_child_name():
             return
+        keyboard_nav = self.get_focus_visible()
+        if name != "home":
+            self.last_focus = self.get_focus()
         # drilling in moves forward (from the right), home moves back
         direction = Gtk.StackTransitionType.SLIDE_RIGHT if name == "home" else Gtk.StackTransitionType.SLIDE_LEFT
         self.stack.set_visible_child_full(name, direction)
-        self.set_focus(None)  # else GTK rings the new page's first button once Esc made focus visible
+        if keyboard_nav:
+            if name != "home" and name in self.back_buttons:
+                self.back_buttons[name].grab_focus()
+            elif name == "home" and self.last_focus is not None and self.last_focus.get_mapped():
+                self.last_focus.grab_focus()
+        else:
+            self.set_focus(None)  # else GTK rings the new page's first button once Esc made focus visible
 
     def _on_key_press(self, widget: Any, event: Gdk.EventKey) -> bool:
         # Esc steps back a level; the popup's own handler closes from home
@@ -228,13 +275,12 @@ class ControlWindow(BarPanel):
 
     def open_center(self) -> None:
         self.hide()
-        hub = self.notifications()
-        if hub is not None:
-            hub.center_window.show_all()
+        if self.notifications is not None:
+            self.notifications.center_window.move_to_monitor(self.monitor)
+            self.notifications.center_window.show_all()
 
     def read_wifi(self) -> None:
-        def done(raw: str) -> None:
-            rows = [row for row in table(raw) if len(row) == 4]
+        def done(rows: list[list[str]]) -> None:
             wifi = [row for row in rows if row[1] == "wifi"]
             self.has_wifi = bool(wifi)
             self.radio = any(state != "unavailable" for _device, _kind, state, _name in wifi)  # radio off: "unavailable"
@@ -244,17 +290,23 @@ class ControlWindow(BarPanel):
         if mock.ENABLED:
             self.render_network()
             return
-        capture(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], lambda _ok, out, _error: done(out))
+        read_devices(done)
 
     def toggle_wifi(self) -> None:
         self.radio = not self.radio  # at once; nmcli confirms when it is done
+        self.wifi_error = ""
         self.render_network()
-        nmcli(["radio", "wifi", "on" if self.radio else "off"], lambda *_: self.read_wifi())
+
+        def done(ok: bool, error: str) -> None:
+            self.wifi_error = "" if ok else (error.strip().splitlines()[0][:28] if error.strip() else "Wi-Fi unavailable")
+            self.read_wifi()
+            self.hotspot.refresh()
+
+        set_wifi(self.radio, done)
 
     def toggle_focus(self) -> None:
-        hub = self.notifications()
-        if hub is not None:
-            hub.toggle_dnd()
+        if self.notifications is not None:
+            self.notifications.toggle_dnd()
         self.sync_notifications()
 
     def toggle_mirror(self) -> None:
@@ -270,7 +322,7 @@ class ControlWindow(BarPanel):
             self.tether.set_enabled(state == "off")
 
     def sync_notifications(self) -> None:
-        hub = self.notifications()
+        hub = self.notifications
         dnd = bool(getattr(hub, "dnd", False))
         records = getattr(hub, "records", [])
         flag(self.inbox, "on", dnd)
@@ -290,17 +342,45 @@ class ControlWindow(BarPanel):
         self.render_network()
 
     def render_network(self) -> None:
+        ap = self.hotspot.value
+        ap_active = bool(ap.get("active"))
+        ap_ssid = str(ap.get("active_ssid") or "")
         value = self.route
         interface = str(value.get("iface", ""))
         wifi = interface.startswith("w")
-        self.net_glyph.set_text(network_icon(value) if interface else "󰖩" if self.radio else "󰖪")
-        self.net_title.set_text("Ethernet" if interface and not wifi else "Wi-Fi")
-        self.net_detail.set_text(self.ssid or "Connected" if interface else "Not connected" if self.radio and self.has_wifi else "Off")
-        self.network.set_tooltip_text(f"{value.get('ip', '')} on {interface} · ↓ {value.get('down', '')}  ↑ {value.get('up', '')}" if interface else None)
-        flag(self.network, "on", bool(interface) or (self.radio and self.has_wifi))
+        if interface and not (ap_active and wifi):
+            self.net_glyph.set_text(network_icon(value))
+            self.net_title.set_text("Ethernet" if not wifi else "Wi-Fi")
+            if self.wifi_error:
+                detail = self.wifi_error
+            elif ap_active and not wifi:
+                detail = f"Hotspot · {ap_ssid}" if ap_ssid else "Hotspot active"
+            else:
+                detail = self.ssid or "Connected"
+            self.net_detail.set_text(detail)
+            flag(self.network, "on", True)
+        elif ap_active:
+            self.net_glyph.set_text("󰀃")
+            self.net_title.set_text("Hotspot")
+            self.net_detail.set_text(self.wifi_error or ap_ssid or "Active")
+            flag(self.network, "on", True)
+        else:
+            self.net_glyph.set_text("󰖩" if self.radio else "󰖪")
+            self.net_title.set_text("Wi-Fi")
+            self.net_detail.set_text(self.wifi_error or ("Not connected" if self.radio and self.has_wifi else "Off"))
+            flag(self.network, "on", self.radio and self.has_wifi)
+        flag(self.net_detail, "warn", bool(self.wifi_error))
+        self.network.set_tooltip_text(
+            f"{value.get('ip', '')} on {interface} · ↓ {value.get('down', '')}  ↑ {value.get('up', '')}"
+            if interface else f"Hotspot: {ap_ssid}" if ap_active else None
+        )
         disc = self.net_glyph.get_parent()
         disc.set_sensitive(self.has_wifi)
-        disc.set_tooltip_text("Turn Wi-Fi off" if self.radio else "Turn Wi-Fi on")
+        disc.set_tooltip_text(
+            "Turn Wi-Fi off (stops hotspot)" if (self.radio and ap_active)
+            else "Turn Wi-Fi off" if self.radio
+            else "Turn Wi-Fi on"
+        )
 
     def update_mirror(self, value: dict[str, Any]) -> None:
         state, device, error = value.get("state"), value.get("device", ""), value.get("error", "")
@@ -324,10 +404,12 @@ class ControlWindow(BarPanel):
         status = "Playing" if streaming else {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}[state]
         battery = value.get("battery") if state == "connected" else None
         self.phone_detail.set_text(f"{battery}% · {status}" if battery is not None else status)
-        flag(self.phone_detail, "warn", battery is not None and battery <= 20)
+        flag(self.phone_detail, "warn", battery is not None and bool(battery_level(battery)))
         flag(self.phone, "on", state in ("connected", "connecting"))
         flag(self.phone, "pending", state == "connecting")
-        self.phone_glyph.get_parent().set_tooltip_text(  # the disc
+        disc = self.phone_glyph.get_parent()
+        disc.set_sensitive(state != "away")
+        disc.set_tooltip_text(  # the disc
             "Tether isn't running" if state == "away" else "Turn on" if state == "off" else "Disconnect")
 
     def update_bluetooth(self, value: dict[str, Any]) -> None:

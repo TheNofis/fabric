@@ -39,7 +39,7 @@ def json_for(script: str) -> object:
     if name == "mirror.sh":
         return {"state": "connected", "name": "studio", "device": "Mat's iPhone"}
     if name == "network.sh":
-        return {"radio": "enabled", "wifi": "*:87:WPA2:Studio\n :64:WPA2:Home\n :42:WPA2:Guest", "known": "studio:Studio\nhome:Home", "devices": "wlan0:wifi:connected:Studio\nenp3s0:ethernet:unavailable:\n"}
+        return {"radio": "enabled", "wifi": "*:87:WPA2:Studio\n :64:WPA2:Home\n :42:WPA2:Guest", "known": "studio:Studio\nhome:Home", "devices": "wlan0:wifi:connected:Studio\nenp3s0:ethernet:unavailable:\n", "ap": ""}
     if name == "bluetooth":
         a = "/org/bluez/hci0"
         device = lambda alias, icon, paired, connected=False, rssi=-60: {"org.bluez.Device1": {"Alias": alias, "Name": alias, "Icon": icon, "Paired": paired, "Connected": connected, "RSSI": rssi}}

@@ -7,20 +7,22 @@ from unittest.mock import patch
 
 from services import mock
 from modules.dayline.store import Note, Notes
-from modules.network.window import nmcli
 from services.launcher import Sources
 from services.state import JsonState
 from modules.bar.workspaces import Workspaces
 from modules.claude.usage import Usage
-from modules.music.player import Player
+from services.player import Player
 from services.bluez import Bluez
+from services.network import nmcli
+from services.proc import copy_text, notify, open_terminal, run
 from services.system import BacklightState, ClockState, KeyboardState, NetworkState, SystemState
-from shared.widgets import copy_text, run
+from services.tether import Tether
+from services.audio import open_mixer, set_default_device, set_source_volume, toggle_source_mute
 
 assert mock.ENABLED, "Run with FABRIC_MOCK=1"
 with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system command")), patch(
-    "gi.repository.Gio.Subprocess.new", side_effect=AssertionError("script or nmcli")
-), patch("gi.repository.Gtk.Clipboard.get", side_effect=AssertionError("real clipboard")):
+    "gi.repository.Gio.Subprocess.new", side_effect=AssertionError("script, nmcli, wl-copy or hyprctl")
+):
     for script in ("audio.sh", "gpu.sh", "sound.sh", "network.sh", "voice.py", "mirror.sh"):
         stream = JsonState(Path(script), {})
         assert stream.value and stream.process is None
@@ -45,8 +47,20 @@ with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system 
     display.store("Demo")
     display.apply("Night")
     assert light.value == 25 and display.value["active"] == "Night"
+    from services.hotspot import HotspotState
+    ap = HotspotState(Path("/nonexistent/hotspot.json"))
+    ap.save_settings("MockAP", "secret123", "a")
+    ap.set_enabled(True)
+    assert ap.value["active"] and ap.value["active_ssid"] == "MockAP" and ap.value["active_band"] == "a"
     run("systemctl", "poweroff")
     copy_text("demo")
+    notify("Dayline", "Demo", "Body", actions={"a": "A"}, on_action=lambda _: None)
+    open_terminal("st", "Demo", "echo ok")
+    set_source_volume("50%")
+    toggle_source_mute()
+    set_default_device("sink", "headset")
+    open_mixer()
+    Tether(Bluez()).set_hotspot(True, lambda _ok: None)
     nmcli(["radio", "wifi", "off"], lambda ok, error: None)
     sources = Sources()
     sources.reset([])

@@ -40,12 +40,14 @@
 .cc-disc:hover .cc-glyph { background-color: alpha(@fg, 0.20); }
 .cc-tile.on .cc-disc:hover .cc-glyph { background-color: alpha(white, 0.85); }
 .cc-disc:active .cc-glyph { background-color: alpha(black, 0.25); }
+.cc-disc:disabled .cc-glyph { opacity: 0.45; }
+.cc-disc:disabled:hover .cc-glyph { background-color: alpha(@fg, 0.12); }
 
 /* the slider row's icon: mute for sound (sound panel's .sound-mute), plain for display */
 .cc-icon { color: @icon; font-size: 15px; min-width: 26px; min-height: 26px; margin-left: -4px; border-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-icon:hover { background-color: alpha(@fg, 0.12); }
 .cc-icon:active { background-color: alpha(black, 0.25); }
-.cc-icon:disabled { color: @icon; }
+.cc-icon:disabled, .cc-icon:disabled:hover { color: @icon; background-color: transparent; }
 .cc-icon.active { color: @bg; background-color: @fg; }
 .cc-module .ui-slider { margin: 0; }
 
@@ -59,7 +61,7 @@
 .cc-head:hover { background-color: alpha(@fg, 0.06); }
 .cc-head:active { background-color: alpha(black, 0.25); }
 .cc-chevron { color: @muted; font-size: 13px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
-.cc-head:hover .cc-chevron { color: @fg; }
+.cc-head:hover .cc-chevron, .cc-tile:hover .cc-chevron { color: @fg; }
 
 /* a page: its title is the way back (macOS Control Center), then the page's own panel layout */
 .cc-page .ui-panel { min-width: 0; padding-top: 6px; }
