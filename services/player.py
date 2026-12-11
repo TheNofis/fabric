@@ -1,4 +1,4 @@
-"""MPRIS over D-Bus, in-process: the player the popup shows and its controls.
+"""MPRIS over D-Bus, in-process: the player the music popup and the control center's Now Playing show, and its controls.
 
 Event-driven while the popup is open: PropertiesChanged/Seeked from players, NameOwnerChanged for
 players coming and going, and bluez's MediaPlayer1 for the iPhone (mpris-proxy). MPRIS doesn't signal
@@ -8,25 +8,31 @@ signal a seek.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
 from gi.repository import Gio, GLib
 
-from modules.music.logic import clock
 from services import mock
 from services.bluez import Bluez
+from services.paths import RUNTIME_DIR
 from services.state import State
 
 PREFIX = "org.mpris.MediaPlayer2."
 PATH = "/org/mpris/MediaPlayer2"
 PLAYER = "org.mpris.MediaPlayer2.Player"
-PIN = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "fabric-music-player")  # the source button's choice
+PIN = RUNTIME_DIR / "fabric-music-player"  # the source button's choice
 TIMEOUT = 300  # ms per call; ponytail: sync calls, a hung player stalls the shell this long, go async if one does
 RESYNC = 5  # s
 IDLE = {"status": "Stopped", "title": "No media player", "artist": "Start a player to see track details", "art": "",
         "position": 0, "length": 1, "duration": "0:00", "source": "", "phone": False, "players": 0}
+
+
+def clock(us: float) -> str:
+    """MPRIS µs as a track time: 1:01, 1:00:00."""
+    seconds = int(us // 1_000_000)
+    hours, minutes = seconds // 3600, seconds // 60 % 60
+    return f"{hours}:{minutes:02d}:{seconds % 60:02d}" if hours else f"{minutes}:{seconds % 60:02d}"
 
 
 class Player(State):
@@ -146,10 +152,12 @@ class Player(State):
         live = self.phone_position() if phone else None
         position = live if live is not None else int(props.get("Position") or 0)
         length = int(meta.get("mpris:length") or 1)
+        artists = meta.get("xesam:artist")
+        artist = artists if isinstance(artists, str) else (artists or [""])[0]
         self.emit({
             "status": props.get("PlaybackStatus") or "Stopped",
             "title": meta.get("xesam:title") or "Unknown track",
-            "artist": (meta.get("xesam:artist") or [""])[0] or "Unknown artist",
+            "artist": artist or "Unknown artist",
             "art": meta.get("mpris:artUrl") or "",
             "position": position,
             "length": length,

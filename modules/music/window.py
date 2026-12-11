@@ -1,4 +1,4 @@
-"""Music popup over MPRIS (modules/music/player.py)."""
+"""Music popup over MPRIS (services/player.py)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.image import Image
-from gi.repository import GdkPixbuf, GLib
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
-from modules.music.logic import clock, local_art_path
-from modules.music.player import Player
+from modules.music.logic import local_art_path
 from services.monitors import Monitor
+from services.player import Player, clock
 from shared.constants import POPUP_TOP
 from shared.ui import meter
-from shared.widgets import line, text
+from shared.widgets import cursor, flag, line, text
 from shared.window import Centered, PopupWindow
 
 
@@ -31,14 +31,16 @@ class MusicWindow(PopupWindow):
         self.track = line("No media player", "music-popup-title")
         self.artist = line("Start a player to see track details", "music-popup-artist")
         # which player the popup drives; click hands off to the next one (PC <-> iPhone)
-        self.source = Button(style_classes=("music-source",), tooltip_text="Switch player", visible=False)
+        self.source = cursor(Button(style_classes=("music-source",), tooltip_text="Switch player", visible=False), "pointer")
         self.source.set_no_show_all(True)  # update() owns its visibility
-        self.play = Button(label="󰐊", style_classes=("music-button", "music-main", "music-control-icon"))
-        self.progress = meter("thin", "music-progress")
+        self.play = cursor(Button(label="󰐊", style_classes=("music-button", "music-main", "music-control-icon")), "pointer")
+        self.progress = meter("thin", "music-progress", glide=False)
         self.elapsed = text("0:00", "music-time")
         self.duration = text("0:00", "music-time")
         self.note = text("󰝚", "music-disc-icon")
         self.note.set_hexpand(True)  # centre the glyph in the cover-sized disc
+        self.note.set_halign(Gtk.Align.CENTER)
+        self.note.set_valign(Gtk.Align.CENTER)
         self.cover = Image(size=(64, 64), style_classes=("music-cover",), visible=False)
         for art_widget in (self.note, self.cover):
             art_widget.set_no_show_all(True)  # set_art() owns their visibility
@@ -53,10 +55,17 @@ class MusicWindow(PopupWindow):
             return lambda *_: action()
 
         self.play.connect("clicked", control(music.play_pause))
-        # a click on the progress bar seeks there
-        seek_area = EventBox(events="button-press", child=self.progress)
-        seek_area.connect("button-press-event", lambda widget, event: self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True)
-        seek_area.set_tooltip_text("Click to seek")
+        # a click or drag on the progress bar seeks there
+        seek_area = cursor(
+            EventBox(events=("button-press", "button-release", "pointer-motion", "enter-notify", "leave-notify"), child=self.progress),
+            "pointer",
+            active="grabbing",
+        )
+        seek_area.connect("enter-notify-event", lambda *_: flag(self.progress, "hover", True) or False)
+        seek_area.connect("leave-notify-event", lambda _w, event: (event.detail != Gdk.NotifyType.INFERIOR and flag(self.progress, "hover", False)) or False)
+        seek_area.connect("button-press-event", lambda widget, event: event.button == 1 and (self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True))
+        seek_area.connect("motion-notify-event", lambda widget, event: bool(event.state & Gdk.ModifierType.BUTTON1_MASK) and (self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True))
+        seek_area.set_tooltip_text("Click or drag to seek")
         self.source.connect("clicked", control(music.switch))
         popup = Box(
             orientation="v",
@@ -74,7 +83,7 @@ class MusicWindow(PopupWindow):
                             h_expand=True,
                             children=[Box(spacing=6, children=[self.status, self.source]), self.track, self.artist],
                         ),
-                        Button(label="×", style_classes=("music-close",), tooltip_text="Close", on_clicked=lambda *_: self.hide()),
+                        cursor(Button(label="×", style_classes=("music-close",), tooltip_text="Close", on_clicked=lambda *_: self.hide()), "pointer"),
                     ],
                 ),
                 Box(
@@ -82,9 +91,9 @@ class MusicWindow(PopupWindow):
                     h_align="center",
                     style_classes=("music-controls",),
                     children=[
-                        Button(label="󰒮", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.previous)),
+                        cursor(Button(label="󰒮", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.previous)), "pointer"),
                         self.play,
-                        Button(label="󰒭", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.next)),
+                        cursor(Button(label="󰒭", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.next)), "pointer"),
                     ],
                 ),
                 Box(
@@ -105,20 +114,31 @@ class MusicWindow(PopupWindow):
             monitor,
             title="fabric-music",
             dismissible=True,
-            hotkey="m",
-            geometry="top",
-            margin=f"{POPUP_TOP}px 0px 0px 0px",
+            anchor="top",
+            margin=(POPUP_TOP, 0, 0, 0),
             size=(420, -1),
             child=popup,
         )
-        self.clip_to(22, popup)
         # D-Bus signals are watched only while the popup is shown.
-        self.connect("show", lambda *_: music.start() or self.start_ticker())
-        self.connect("hide", lambda *_: music.stop() or self.stop_ticker())
+        self.music = music
+        self.connect("show", lambda *_: (music.start(), self.update(music.value), self.start_ticker()))
+        self.connect("hide", lambda *_: (music.stop(), self.stop_ticker()))
         music.subscribe(self.update)
         Centered.add(self)
 
+    def _on_key_press(self, widget: Any, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_space and self.get_focus() is None:
+            self.music.play_pause()
+            return True
+        if event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+            delta = -5_000_000 if event.keyval == Gdk.KEY_Left else 5_000_000
+            self.seek(self.music, (self.position() + delta) / self.length)
+            return True
+        return super()._on_key_press(widget, event)
+
     def update(self, value: dict[str, Any]) -> None:
+        if not self.get_visible():
+            return
         status = str(value.get("status", "Stopped"))
         self.status.set_text("NOW PLAYING" if status == "Playing" else status.upper())
         source = str(value.get("source", ""))

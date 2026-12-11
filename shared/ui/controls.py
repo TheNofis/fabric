@@ -8,15 +8,27 @@ from typing import Any
 from fabric.widgets.scale import Scale
 from gi.repository import GLib, Gtk
 
-from shared.widgets import css
+from shared.widgets import css, cursor
 
 
-def switch(on_change: Callable[[Gtk.Switch, bool], bool], *classes: str) -> Gtk.Switch:
-    """on_change(switch, active) -> True to keep the old state until the backend confirms."""
-    widget = css(Gtk.Switch(valign=Gtk.Align.CENTER), "ui-switch", *classes)
-    widget.connect("state-set", on_change)
-    widget.show()  # plain Gtk widget: not visible by default like Fabric's
-    return widget
+class Switch(Gtk.Switch):
+    """On/off toggle driving a backend: on_change(switch, active) runs for the user's flips only
+    (True keeps the old state until the backend confirms); sync(active) follows the backend silently."""
+
+    def __init__(self, on_change: Callable[[Gtk.Switch, bool], bool], *classes: str):
+        super().__init__(valign=Gtk.Align.CENTER)
+        css(self, "ui-switch", *classes)
+        cursor(self, "pointer")
+        self.handler = self.connect("state-set", on_change)
+        self.show()  # plain Gtk widget: not visible by default like Fabric's
+
+    def sync(self, active: bool) -> None:
+        with self.handler_block(self.handler):
+            self.set_active(active)
+
+
+def switch(on_change: Callable[[Gtk.Switch, bool], bool], *classes: str) -> Switch:
+    return Switch(on_change, *classes)
 
 
 class Slider(Scale):
@@ -26,8 +38,10 @@ class Slider(Scale):
 
     def __init__(self, on_change: Callable[[int], Any] | None, **kwargs: Any):
         super().__init__(**kwargs)
+        cursor(self, "pointer", active="grabbing")
         self.on_change, self.pending, self.syncing = on_change, 0, False
         self.connect("value-changed", self._drag)
+        self.connect("destroy", lambda *_: self.pending and GLib.source_remove(self.pending))
 
     def _drag(self, *_: Any) -> None:
         if self.on_change and not self.syncing and not self.pending:
@@ -107,6 +121,7 @@ class Meter(Gtk.ProgressBar):
         super().__init__(**kwargs)
         self.glide = glide
         self.tween = Tween(self, self.get_fraction, lambda value: Gtk.ProgressBar.set_fraction(self, value))
+        self.show()  # plain Gtk widget: not visible by default like Fabric's
 
     def set_fraction(self, fraction: float) -> None:
         (self.tween.to if self.glide and self.get_mapped() else self.tween.jump)(fraction)

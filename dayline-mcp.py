@@ -47,6 +47,12 @@ def tools() -> list[dict]:
             for name, (_, description, properties, required) in TOOLS.items()]
 
 
+def parse_reply(out: str) -> tuple[bool, str]:
+    """Parse gdbus '(false, \'...\')' tuple without mutating JSON payloads inside the string."""
+    flag, _, rest = out.strip()[1:-1].partition(",")
+    return flag.strip() == "true", ast.literal_eval(rest.strip())
+
+
 def shell(command: str, args: dict) -> tuple[bool, str]:
     """(error, text) from the shell."""
     variant = json.dumps([command, json.dumps(args)])  # ASCII JSON strings are valid GVariant text
@@ -57,8 +63,7 @@ def shell(command: str, args: dict) -> tuple[bool, str]:
     )
     if result.returncode:
         return True, f"shell not reachable: {result.stderr.strip()}"
-    out = result.stdout.strip()  # "(false, '{\"result\": ...}')"
-    missing, text = ast.literal_eval("(" + out[1:].replace("true", "True", 1).replace("false", "False", 1))
+    missing, text = parse_reply(result.stdout)
     if missing:
         return True, text
     reply = json.loads(text)
@@ -84,6 +89,7 @@ def handle(request: dict) -> dict | None:
     return {"jsonrpc": "2.0", "id": request.get("id"), "result": result}
 
 
-for line in sys.stdin:
-    if line.strip() and (response := handle(json.loads(line))):
-        print(json.dumps(response), flush=True)
+if __name__ == "__main__":
+    for line in sys.stdin:
+        if line.strip() and (response := handle(json.loads(line))):
+            print(json.dumps(response), flush=True)

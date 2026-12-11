@@ -16,7 +16,7 @@
 .phone-track.dim { color: @muted; font-weight: 500; }
 .phone-source { color: @muted; font-size: 11px; }
 .phone-playing { color: @muted; font-size: 11px; }
-.phone-playing.live { color: @accent; font-weight: 600; }
+.phone-playing.live { color: @accent_text; font-weight: 600; }
 
 .phone-rows { margin: 0 -8px; }
 .phone-row { padding: 6px 8px; }

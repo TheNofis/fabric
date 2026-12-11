@@ -124,9 +124,8 @@ def main() -> None:
             text = transcribe(audio, True, previous) if speech_ms >= MIN_SPEECH_MS else ""
             phrase, speech_ms, silence_ms = [], 0, 0
             if text:
-                # wtype types into Wayland windows (virtual-keyboard); xdotool only reaches X11/XWayland ones
-                typer = ["wtype", "--"] if os.environ.get("WAYLAND_DISPLAY") else ["xdotool", "type", "--clearmodifiers", "--delay", "0", "--"]
-                subprocess.run([*typer, text + " "], check=False)
+                # wtype: the virtual-keyboard protocol, so Hyprland types into native and XWayland windows alike
+                subprocess.run(["wtype", "--", text + " "], check=False)
                 previous = text
             emit(state="listening", last=previous, device=device)
         elif frames.empty() and time.monotonic() - last_partial > PARTIAL_MS / 1000 and speech_ms >= MIN_SPEECH_MS:

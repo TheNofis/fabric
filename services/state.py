@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,17 +44,17 @@ class State:
 
 
 class PollingState(State):
-    """State refreshed by a GLib timer: subclasses set `interval` (seconds) and implement read().
+    """State refreshed by a GLib timer: subclasses set `interval` in SECONDS and implement read().
 
     timeout_add_seconds: GLib fires all second-granular timers together, one wakeup for every poller.
     """
 
     interval = 1
 
-    def __init__(self, default: Any = None):
+    def __init__(self, default: Any = None, poll: bool = True):
         super().__init__(default)
         self.tick()
-        if not mock.ENABLED:
+        if poll and not mock.ENABLED:
             GLib.timeout_add_seconds(self.interval, self.tick)
 
     def read(self) -> Any:
@@ -71,7 +72,7 @@ class JsonState(State):
     including `pactl subscribe`, is killed on stop. FABRIC_SCRIPT=1 marks the
     whole tree so launch.sh can kill what a crashed instance left behind. stderr
     is discarded: an unread stderr pipe fills up and freezes the script. The
-    script is respawned when it exits (i3 restart, pipewire restart, ...).
+    script is respawned when it exits (pipewire restart, ...).
     """
 
     instances: list[JsonState] = []
@@ -116,10 +117,15 @@ class JsonState(State):
         self.respawn = 0
         if not self.running:
             return False
-        process = Gio.Subprocess.new(
-            ["env", "FABRIC_SCRIPT=1", "setsid", self.script],
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
-        )
+        try:
+            process = Gio.Subprocess.new(
+                ["env", "FABRIC_SCRIPT=1", "setsid", self.script],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+            )
+        except GLib.Error as error:  # env/setsid missing: nothing a respawn would fix
+            print(f"{self.script}: {error.message}", file=sys.stderr)
+            self.running = False
+            return False
         self.process = process
         stream = Gio.DataInputStream(base_stream=process.get_stdout_pipe(), close_base_stream=True)
         stream.read_line_async(GLib.PRIORITY_DEFAULT, None, self._line, process)
@@ -144,3 +150,14 @@ class JsonState(State):
 
     def _changed(self, raw: str) -> None:
         self.emit(parse_json(raw, self.value))
+
+
+def check() -> None:
+    assert parse_json('{"ok": true}', {}) == {"ok": True}
+    assert parse_json("broken", {"ok": False}) == {"ok": False}
+    seen: list[Any] = []
+    state = State(1)
+    state.subscribe(seen.append)
+    state.emit(1)
+    state.emit(2)
+    assert seen == [1, 2]

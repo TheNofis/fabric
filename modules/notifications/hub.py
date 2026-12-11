@@ -21,12 +21,17 @@ from modules.notifications.record import NotificationRecord, from_notification
 from services.monitors import Monitor
 from services import mock
 from services.tether import code_in
-from shared.constants import CONTENT_GAP, DND_FILE, POPUP_TOP
+from services.paths import STATE
+from services.state import State
+from shared.constants import CONTENT_GAP, POPUP_TOP
 from shared.ui import Confirm
-from shared.widgets import copy_text, day_label, flag, line, slide, text
-from shared.window import OverlayWindow, PopupWindow
+from services.proc import copy_text
+from shared.widgets import cursor, day_label, flag, line, slide, text
+from shared.window import BarPanel, Centered, OverlayWindow, PopupWindow, focused_monitor
 
 MAX_POPUPS = 4
+MAX_HISTORY = 50
+DND_FILE = STATE / "dnd"
 
 
 def groups(records: list[NotificationRecord]) -> list[tuple[date, list[list[NotificationRecord]]]]:
@@ -42,11 +47,10 @@ def groups(records: list[NotificationRecord]) -> list[tuple[date, list[list[Noti
 
 
 class NotificationHub:
-    def __init__(self, monitor: Monitor, locked: Callable[[], bool]):
-        self.locked = locked
+    def __init__(self, monitor: Monitor):
         self.reply: Callable[[NotificationRecord], bool] | None = None  # set by Messages: tether's Reply opens it
         self.records: list[NotificationRecord] = []
-        self.history_widgets: dict[int, NotificationCard] = {}  # cards outlive render(), which only regroups them
+        self.history_widgets: dict[int, NotificationCard] = {}  # made on the first render that shows them, then kept: render() only regroups
         self.expanded: set[tuple[str, str]] = set()  # stacks opened with "N more"
         self.popup_widgets: dict[int, NotificationCard] = {}
         self.timers: dict[int, int] = {}
@@ -55,6 +59,7 @@ class NotificationHub:
         self.progress_timer = 0
         self.save_timer = 0
         self.dnd = False if mock.ENABLED else DND_FILE.exists()
+        self.dnd_state = State(self.dnd)
         self.history = Box(orientation="v", spacing=10)
         self.empty = text("No notifications", "notification-empty")
         self.empty.set_no_show_all(True)
@@ -62,27 +67,26 @@ class NotificationHub:
         self.history.pack_end(self.empty, True, True, 0)
         self.popups = Box(orientation="v", spacing=8, style_classes=("notification-stack",))
         self.dnd_label = text("󰂛" if self.dnd else "󰂚")
-        self.dnd_button = Button(
+        self.dnd_button = cursor(Button(
             child=self.dnd_label,
             style_classes=("notification-action", *(('active',) if self.dnd else ())),
             on_clicked=lambda *_: self.toggle_dnd(),
-        )
+        ), "pointer")
         self.dnd_button.set_tooltip_text("Do not disturb: on" if self.dnd else "Do not disturb: off")
         # clearing is unrecoverable: the first click grows the icon into a red "Clear N?" pill, the second clears
         self.clear_label = text("", "notification-clear-label")
         self.clear_reveal = Revealer(child=self.clear_label, transition_type="slide-left", transition_duration=160)
-        self.clear_button = Button(
+        self.clear_button = cursor(Button(
             child=Box(h_align="center", children=[text("󰃢"), self.clear_reveal]),  # centered: the folded label is 0px wide
             tooltip_text="Clear all",
             style_classes=("notification-action", "notification-clear"),
-        )
+        ), "pointer")
         self.clear_confirm = Confirm(self.clear_button, self.clear, self.on_arm_clear)
         self.clear_button.set_sensitive(False)
         for button in (self.dnd_button, self.clear_button):
-            button.set_can_focus(False)  # pointer-only; otherwise opening the center rings the first one
             button.set_valign(Gtk.Align.CENTER)  # 36px pills, not stretched to the clock's height
         # the bar already shows the clock: the head names the panel and how much is in it
-        self.count_label = text("", "notification-center-date", xalign=0)
+        self.count_label = text("", "notification-center-count", xalign=0)
         center_body = Box(
             orientation="v",
             spacing=8,
@@ -92,7 +96,7 @@ class NotificationHub:
                     spacing=10,
                     style_classes=("notification-center-head",),
                     children=[
-                        Box(orientation="v", h_expand=True, v_align="center", children=[text("Notifications", "notification-center-time", xalign=0), self.count_label]),
+                        Box(orientation="v", h_expand=True, v_align="center", children=[text("Notifications", "notification-center-title", xalign=0), self.count_label]),
                         self.dnd_button,
                         self.clear_button,
                     ],
@@ -110,25 +114,29 @@ class NotificationHub:
         self.popup_window = OverlayWindow(
             monitor,
             title="fabric-notification-popups",
-            geometry="top-right",
-            margin=f"{POPUP_TOP}px {-CONTENT_GAP}px 0px 0px",
+            anchor="top right",
+            margin=(POPUP_TOP, CONTENT_GAP, 0, 0),
             size=(380, -1),
             child=self.popups,
         )
-        self.center_window = PopupWindow(
+        class CenterWindow(PopupWindow):
+            def move_to_monitor(self, mon: Monitor | None) -> None:
+                super().move_to_monitor(mon)
+                if mon is not None:
+                    self.set_size_request(400, min(720, mon.height - POPUP_TOP - CONTENT_GAP))
+
+        self.center_window = CenterWindow(
             monitor,
             title="fabric-notification-center",
             dismissible=True,
-            hotkey="n",
-            geometry="top-right",
-            margin=f"{POPUP_TOP}px {-CONTENT_GAP}px 0px 0px",
-            size=(400, monitor.height - POPUP_TOP - CONTENT_GAP),
+            anchor="top right",
+            margin=(POPUP_TOP, CONTENT_GAP, 0, 0),
+            size=(400, min(720, monitor.height - POPUP_TOP - CONTENT_GAP)),
             child=center_body,
         )
-        self.popup_window.clip_to(18, self.popups, parts=lambda: self.popups.children)
-        self.center_window.clip_to(24, center_body)
         self.center_window.connect("hide", lambda *_: self.clear_confirm.arm(False))
         self.center_window.connect("show", lambda *_: self.render())  # "Today" and "Yesterday" move at midnight
+        Centered.add(self.center_window)
         self.service = SimpleNamespace(notifications={}) if mock.ENABLED else Notifications(on_notification_added=self.add)
         # closed by the app (CloseNotification) or by us: drop the popup, keep history
         if not mock.ENABLED:
@@ -143,7 +151,6 @@ class NotificationHub:
 
     def add_history(self, record: NotificationRecord, render: bool = True) -> None:
         self.records.insert(0, record)
-        self.history_widgets[record.id] = self.card(record, True)
         if render:
             self.render()
 
@@ -158,7 +165,7 @@ class NotificationHub:
         for child in self.history.get_children():
             if child is not self.empty:
                 child.destroy()
-        today = datetime.now().date()
+        today = mock.now().date()
         for day, stacks in groups(self.records):
             self.history.pack_start(text(day_label(day, today), "notification-day", xalign=0), False, False, 0)
             for stack in stacks:
@@ -173,6 +180,9 @@ class NotificationHub:
         key = (records[0].app, records[0].title)
         opened = key in self.expanded
         shown = records if opened else records[:1]
+        for record in shown:
+            if record.id not in self.history_widgets:
+                self.history_widgets[record.id] = self.card(record, True)
         box = Box(orientation="v", spacing=6, children=[self.history_widgets[record.id] for record in shown])
         if len(records) > 1:
             def toggle(*_: object) -> None:
@@ -182,7 +192,7 @@ class NotificationHub:
             # ellipsized: a long sender name must not widen the center
             more = line("Show less" if opened else f"{len(records) - 1} more from {records[0].title or 'this app'}", chars=40)
             more.set_hexpand(False)
-            box.add(Button(child=more, style_classes=("notification-more",), h_align="start", on_clicked=toggle))
+            box.add(cursor(Button(child=more, style_classes=("notification-more",), h_align="start", on_clicked=toggle), "pointer"))
         return box
 
     def save(self) -> None:
@@ -211,13 +221,12 @@ class NotificationHub:
             self.remove_record(notification.replaces_id)
         record = from_notification(notification)
         self.add_history(record)
-        for old in self.records[50:]:
+        for old in self.records[MAX_HISTORY:]:
             self.close(old)
         self.save()
         timeout = notification.timeout if notification.timeout > 0 else 8000
-        # locked: the lock re-raises once a second, a popup would flash over it;
-        # do-not-disturb holds back everything but critical (low battery and the like)
-        if (not self.dnd or record.urgency == 2) and not self.locked():
+        # do-not-disturb holds back everything but critical (low battery and the like); hyprlock covers popups itself
+        if not self.dnd or record.urgency == 2:
             while len(self.popup_widgets) >= MAX_POPUPS:  # a burst: the oldest yields, it stays in the center
                 self.remove_popup(next(iter(self.popup_widgets)))
             popup = self.card(record, False)
@@ -229,11 +238,11 @@ class NotificationHub:
             self.popup_widgets[record.id] = popup
             revealer.show_all()
             revealer.reveal()  # animates only if the window is already mapped
+            if target := focused_monitor():
+                self.popup_window.move_to_monitor(target)
             self.popup_window.show_all()  # a handful of popups, cheap
             if not record.persistent:
                 self.arm(record.id, timeout / 1000, timeout / 1000)
-        elif not record.persistent:
-            self.timers[record.id] = GLib.timeout_add(timeout, self.expire, record.id)
 
     def arm(self, notification_id: int, remaining: float, total: float) -> None:
         self.deadlines[notification_id] = (time.monotonic() + remaining, total)
@@ -277,12 +286,15 @@ class NotificationHub:
         if timer := self.timers.pop(notification_id, None):
             GLib.source_remove(timer)
         if widget := self.popup_widgets.pop(notification_id, None):
+            if not self.deadlines and self.progress_timer:
+                self.popup_window.remove_tick_callback(self.progress_timer)
+                self.progress_timer = 0
             revealer = widget.get_parent()
             if self.popup_widgets:
                 revealer.unreveal()  # slide this card out, the rest of the stack stays
                 GLib.timeout_add(revealer.get_transition_duration(), lambda: revealer.destroy() or False)
             else:
-                # unmap before emptying the window so picom animates the last card, not a blank
+                # unmap before emptying the window so the compositor animates the last card, not a blank
                 self.popup_window.hide()
                 revealer.destroy()
 
@@ -303,7 +315,7 @@ class NotificationHub:
 
     def activate(self, record: NotificationRecord, action: str) -> None:
         code = code_in(f"{record.title} {record.body}") if action == "copy-code" else None
-        if code:  # tether's own copy needs a Wayland clipboard; this is X11
+        if code:  # copied here, so the card closes with it
             copy_text(code)
             self.close(record)
             return
@@ -339,7 +351,7 @@ class NotificationHub:
 
     def seed_mock(self) -> None:
         """Populate history without a D-Bus notification producer."""
-        today = datetime.now().replace(second=0, microsecond=0)
+        today = mock.now().replace(second=0, microsecond=0)
         for record in (
             NotificationRecord(9001, "Fabric", "Voice input ready", "Speak a phrase and it will be typed into the focused field.", 0, "", today.replace(hour=10, minute=29).timestamp()),
             NotificationRecord(9002, "Dayline", "Reminder in 30 minutes", "Ship the new shell panels", 0, "", today.replace(hour=10, minute=0).timestamp()),
@@ -361,14 +373,25 @@ class NotificationHub:
         self.dnd_label.set_text("󰂛" if self.dnd else "󰂚")
         flag(self.dnd_button, "active", self.dnd)
         self.dnd_button.set_tooltip_text("Do not disturb: on" if self.dnd else "Do not disturb: off")
+        self.dnd_state.emit(self.dnd)
 
     def toggle_center(self) -> None:
+        if not self.center_window.get_visible():
+            for panel in BarPanel.instances:
+                panel.hide()
         self.center_window.toggle()
 
 
 def check() -> None:
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    from unittest.mock import patch
+
     noon, yesterday = datetime(2026, 10, 11, 12).timestamp(), datetime(2026, 10, 10, 12).timestamp()
     records = [NotificationRecord(i, "vesktop", title, "", 0, "", at) for i, title, at in ((1, "A", noon), (2, "B", noon), (3, "A", noon), (4, "A", yesterday))]
     assert [(day.day, [[r.id for r in stack] for stack in stacks]) for day, stacks in groups(records)] == [(11, [[1, 3], [2]]), (10, [[4]])]
-    assert [day_label(date(2026, 10, d), date(2026, 10, 11)) for d in (11, 10, 7, 1)] == ["Today", "Yesterday", "Wednesday", "Thursday, 1 October"]
-    print("notifications groups: ok")
+    with TemporaryDirectory() as directory:
+        bad = Path(directory) / "notifications.json"
+        bad.write_text("{}")
+        with patch.object(history, "HISTORY_FILE", bad):
+            assert history.load() == []

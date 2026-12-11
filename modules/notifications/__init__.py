@@ -20,8 +20,7 @@ class Notifications(Module):
     action = "toggle-notifications"
 
     def build(self) -> list[Any]:
-        modules = self.shell.modules  # the lock is built after this
-        self.hub = NotificationHub(self.shell.monitors[0], lambda: "lock" in modules and modules["lock"].locked)
+        self.hub = NotificationHub(self.shell.monitors[0])
         if mock.ENABLED:
             self.hub.seed_mock()
         return [self.hub.popup_window, self.hub.center_window]

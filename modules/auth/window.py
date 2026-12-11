@@ -15,14 +15,14 @@ from fabric.widgets.entry import Entry
 from gi.repository import Gtk
 
 from services.monitors import Monitor
-from shared.ui import button, password_entry, password_field
-from shared.widgets import flag, say, text, wrapped
-from shared.window import PopupWindow
+from shared.ui import button, icon_button, password_entry, password_field
+from shared.widgets import cursor, flag, say, text, wrapped
+from shared.window import Centered, PopupWindow, focused_monitor
 
 
-def _password_entry(on_activate: Any) -> tuple[Entry, Box]:
+def _password_entry(on_activate: Any, *extra: Gtk.Widget) -> tuple[Entry, Gtk.Widget]:
     entry = password_entry(on_activate)
-    box = password_field(entry)
+    box = password_field(entry, *extra)
     box.set_no_show_all(True)
     return entry, box
 
@@ -32,16 +32,19 @@ class AuthWindow(PopupWindow):
 
     def __init__(self, monitor: Monitor, keyboard: Any):
         self.agent: Any = None
-        self.failure, self.busy, self.caps = "", False, False
+        self.failure, self.busy, self.caps, self.layout = "", False, False, "US"
+        self.revealed = False
         self.title = text("", "auth-title")
         self.message = wrapped("", "auth-message", chars=40, xalign=0.5)
         self.message.set_justify(Gtk.Justification.CENTER)
         self.label = text("", "auth-label")
         for label in (self.message, self.label):
             label.set_no_show_all(True)
-        self.entry, self.input = _password_entry(self._submit)
+        self.layout_badge = text("US", "auth-layout")
+        self.reveal_button = icon_button("\U000F0208", self._toggle_reveal, "auth-reveal", tooltip="Show password")  # nf-md-eye
+        self.entry, self.input = _password_entry(self._submit, self.layout_badge, self.reveal_button)
         self.repeat, self.repeat_input = _password_entry(self._submit)  # new keyring: type it twice
-        self.choice = Gtk.CheckButton()
+        self.choice = cursor(Gtk.CheckButton(), "pointer")
         self.choice.get_style_context().add_class("auth-check")
         self.choice.set_no_show_all(True)
         self.hint = text("", "auth-hint")
@@ -64,20 +67,38 @@ class AuthWindow(PopupWindow):
                 Box(spacing=8, h_align="end", children=[self.cancel_button, self.ok_button]),
             ],
         )
-        # dismissible: keyboard grab while open; Esc cancels
-        super().__init__(monitor, title="fabric-auth", dismissible=True, geometry="center", size=(400, -1), child=panel)
-        keyboard.subscribe(lambda v: (setattr(self, "caps", bool(v.get("caps"))), self._update_hint()))
-        self.clip_to(20, panel)
-        self.connect("map-event", lambda *_: (self.take_focus(), self._focus()))
+        # dismissible: takes the keyboard while open; Esc cancels
+        super().__init__(monitor, title="fabric-auth", dismissible=True, anchor="", size=(400, -1), child=panel)
+        Centered.also_dim(self)
+        keyboard.subscribe(self._on_keyboard)
+        self.connect("map-event", lambda *_: self._focus())
         self.connect("hide", lambda *_: self.agent is not None and self.agent.cancel())
+
+    def _on_keyboard(self, value: dict[str, Any]) -> None:
+        self.caps = bool(value.get("caps"))
+        self.layout = str(value.get("layout", "us")).upper()
+        self.layout_badge.set_text(self.layout)
+        flag(self.layout_badge, "non-us", self.layout != "US")
+        self._update_hint()
+
+    def _toggle_reveal(self, *_: Any) -> None:
+        self.revealed = not self.revealed
+        self.entry.set_visibility(self.revealed)
+        self.repeat.set_visibility(self.revealed)
+        self.reveal_button.get_child().set_text("\U000F0209" if self.revealed else "\U000F0208")
+        self.reveal_button.set_tooltip_text("Hide password" if self.revealed else "Show password")
+        self.entry.grab_focus()
+        self.entry.set_position(-1)
 
     # agent callbacks
     def open(self, title: str, message: str) -> None:
+        if target := focused_monitor():
+            self.move_to_monitor(target)
         self.title.set_text(title)
         self.message.set_text(message)
         self.message.set_visible(bool(message))
         self.failure = ""
-        self._update_hint()
+        self._set_busy(False)
         flag(self.input, "failed", False)
         self.show_all()
 
@@ -87,7 +108,12 @@ class AuthWindow(PopupWindow):
         self.label.set_visible(bool(label))
         self.input.set_visible(password)
         self.repeat_input.set_visible(password and repeat)
+        self.revealed = echo
         self.entry.set_visibility(echo)
+        self.repeat.set_visibility(echo)
+        self.reveal_button.set_visible(not echo)
+        self.reveal_button.get_child().set_text("\U000F0208")
+        self.reveal_button.set_tooltip_text("Show password")
         for entry in (self.entry, self.repeat):
             entry.set_text("")
         self.choice.set_label(choice)

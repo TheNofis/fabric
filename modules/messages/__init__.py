@@ -1,6 +1,6 @@
 """Messages (Super+T): the iPhone's texts through tether (services/tether.py), read and answered from the desktop.
 
-    format.py  phone numbers, day names, the search: plain Python, no GTK
+    format.py  phone numbers, the search: plain Python, no GTK
     window.py  the panel: conversations, one conversation, the composer
 """
 

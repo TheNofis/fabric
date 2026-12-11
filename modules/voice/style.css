@@ -1,4 +1,9 @@
 .voice-osd-icon { color: @muted; font-size: 18px; }
 .voice-osd-icon.speaking { color: @critical; }
+.voice-osd-icon.error { color: @critical; }
 .voice-osd-text { color: @fg; font-size: 13px; }
 .voice-osd-text.muted { color: @muted; }
+.voice-osd-text.failed { color: @critical; }
+.voice-osd-close { min-width: 24px; min-height: 24px; border-radius: 999px; color: @muted; font-size: 15px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.voice-osd-close:hover { color: @fg; background-color: alpha(@fg, 0.12); }
+.voice-osd-close:active { background-color: alpha(black, 0.25); }

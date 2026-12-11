@@ -1,4 +1,4 @@
-"""Dayline's date and time math: typed times, the quarter-hour stepper, recurrence and day names. No GTK."""
+"""Dayline's date and time math: typed times, the quarter-hour stepper, recurrence. No GTK (day names: shared/widgets.py)."""
 
 from __future__ import annotations
 
@@ -58,11 +58,6 @@ def next_occurrence(day: date, repeat: list[int]) -> date:
     return add_months(day, interval * (12 if frequency == 4 else 1))
 
 
-def relative(day: date, today: date) -> str:
-    delta = (day - today).days
-    return {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get(delta) or (f"In {delta} days" if delta > 0 else f"{-delta} days ago")
-
-
 def check() -> None:
     assert [parse_time(v) for v in ("", "9", "930", "9:30", "09.30", "23 59", "1405")] == ["", "09:00", "09:30", "09:30", "09:30", "23:59", "14:05"]
     assert [parse_time(v) for v in ("24", "9:60", "abc", "12345", "9:3")] == [None] * 5
@@ -73,7 +68,4 @@ def check() -> None:
     assert [step_time("", 15, at), step_time("", -15, at), step_time("", 15, datetime(2026, 9, 28, 14, 0))] == ["14:15", "14:00", "14:00"]
     assert [step_time("9:00", 15, at), step_time("09:00", -15, at), step_time("23:45", 15, at), step_time("00:00", -15, at)] == ["09:15", "08:45", "00:00", "23:45"]
     assert [step_time("9:07", 15, at), step_time("9:07", -15, at)] == ["09:15", "09:00"]  # off-grid snaps first
-    today = date(2026, 9, 28)
-    assert [relative(today + timedelta(days=d), today) for d in (0, 1, -1, 3, -4)] == ["Today", "Tomorrow", "Yesterday", "In 3 days", "4 days ago"]
     assert [next_occurrence(date(2026, 1, 31), rule) for rule in ([3, 1], [4, 1], [1, 2])] == [date(2026, 2, 28), date(2027, 1, 31), date(2026, 2, 2)]
-    print("dayline times: ok")

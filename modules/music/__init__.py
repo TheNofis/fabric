@@ -1,16 +1,15 @@
 """Music popup (Super+M) over MPRIS.
 
-    player.py  the MPRIS player over D-Bus and its controls
-    logic.py   track time, the local cover file
-    window.py  the popup
+    logic.py   the local cover file
+    window.py  the popup; the player itself is services/player.py (the control center reads it too)
 """
 
 from __future__ import annotations
 
 from modules.base import Module
 from modules.music import logic
-from modules.music.player import Player
 from modules.music.window import MusicWindow
+from services.player import Player
 
 
 class Music(Module):

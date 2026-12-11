@@ -14,8 +14,9 @@ import cairo
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from modules.notifications.record import NotificationRecord
+from services import mock
 from shared.ui import meter
-from shared.widgets import css, line, short_time, text, wrapped
+from shared.widgets import css, cursor, flag, line, short_time, text, wrapped
 
 
 def rounded(pixbuf: GdkPixbuf.Pixbuf, radius: float = 10) -> Gtk.Image:
@@ -82,6 +83,24 @@ class NotificationCard(EventBox):
         title = wrapped(record.title, "notification-title", chars=32)
         self.body = body = wrapped("", "notification-body", chars=45)
         body.set_markup(body_markup(record.body))
+        buttons: list[Gtk.Widget] = []
+        if record.buttons:
+            row = Box(
+                spacing=2,  # hairline seams of card color: one control, separate targets
+                style_classes=("notification-buttons",),
+                children=[
+                    cursor(Button(
+                        # a long label shrinks its segment, never widens the card
+                        child=Gtk.Image.new_from_icon_name(label, Gtk.IconSize.BUTTON) if record.icon_buttons else line(label, xalign=0.5),
+                        h_expand=True,
+                        style_classes=("notification-button",),
+                        on_clicked=lambda *_, action=action: activate(record, action),
+                    ), "pointer")
+                    for action, label in record.buttons
+                ],
+            )
+            row.set_homogeneous(True)  # Fabric's Box ignores homogeneous=True in __init__
+            buttons.append(row)
         card = Box(
             orientation="v",
             spacing=4,
@@ -104,39 +123,42 @@ class NotificationCard(EventBox):
                                         # with an avatar in front, the app icon shrinks next to the app name
                                         *((Gtk.Image.new_from_pixbuf(record.icon.scale_simple(14, 14, GdkPixbuf.InterpType.BILINEAR)),) if record.avatar and record.icon else ()),
                                         *((text(app_name(record.app), "notification-app", xalign=0),) if app_name(record.app) else ()),
+                                        *((text("Urgent", "notification-urgent"),) if record.urgency == 2 else ()),
                                     ],
                                 ),
                                 title,
                             ],
                         ),
                         # the center's day headings carry the day, so a card there says only the time
-                        text(f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, datetime.now()), "notification-time"),
-                        Button(label="×", style_classes=("notification-close",), on_clicked=lambda *_: close(record)),
+                        text(f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, mock.now()), "notification-time"),
+                        cursor(Button(label="×", style_classes=("notification-close",), on_clicked=lambda *_: close(record)), "pointer"),
                     ],
                 ),
                 body,
                 *((css(Gtk.Image.new_from_pixbuf(record.image), "notification-image"),) if record.image else ()),
-                *((Box(
-                    spacing=2,  # hairline seams of card color: one control, separate targets
-                    homogeneous=True,  # equal segments, whatever the label lengths
-                    style_classes=("notification-buttons",),
-                    children=[
-                        Button(
-                            # a long label shrinks its segment, never widens the card
-                            child=Gtk.Image.new_from_icon_name(label, Gtk.IconSize.BUTTON) if record.icon_buttons else line(label, xalign=0.5),
-                            h_expand=True,
-                            style_classes=("notification-button",),
-                            on_clicked=lambda *_, action=action: activate(record, action),
-                        )
-                        for action, label in record.buttons
-                    ],
-                ),) if record.buttons else ()),
+                *buttons,
                 progress,
             ],
         )
         super().__init__(
-            events=("button-press", "enter-notify", "leave-notify"),  # hover: the center shows × only then
+            events=("button-press", "button-release", "enter-notify", "leave-notify"),  # hover: the center shows × only then
             child=card,
             style_classes=("notification-card",),
-            on_button_press_event=lambda *_: activate(record, record.action) or True,
         )
+        cursor(self, "pointer")
+        self.connect("button-press-event", lambda _w, event: event.button == 1 and (flag(self, "pressed", True) or True))
+        self.connect("button-release-event", self._on_release(record, activate))
+        self.connect("leave-notify-event", lambda _w, event: (event.detail != Gdk.NotifyType.INFERIOR and flag(self, "pressed", False)) or False)
+
+    def _on_release(self, record: NotificationRecord, activate: Callable[[NotificationRecord, str], None]) -> Callable[[Gtk.Widget, Gdk.EventButton], bool]:
+        def handle(widget: Gtk.Widget, event: Gdk.EventButton) -> bool:
+            if event.button != 1:
+                return False
+            was_pressed = widget.get_style_context().has_class("pressed")
+            flag(widget, "pressed", False)
+            alloc = widget.get_allocation()
+            if was_pressed and 0 <= event.x <= alloc.width and 0 <= event.y <= alloc.height:
+                activate(record, record.action)
+            return True
+
+        return handle

@@ -5,6 +5,7 @@
 .cal-next { margin: -4px -8px 0; padding-top: 10px; border-top: 1px solid alpha(@fg, 0.08); }
 .cal-note { padding: 5px 8px; border-radius: 8px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cal-note:hover { background-color: alpha(@fg, 0.08); }
+.cal-note:active { background-color: alpha(black, 0.25); }
 .cal-when { color: @muted; font-size: 12px; min-width: 64px; }
 .cal-text { color: @fg; font-size: 12px; }
 .cal-note.overdue .cal-when { color: @critical; font-weight: 500; }

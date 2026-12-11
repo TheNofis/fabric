@@ -17,8 +17,8 @@ from gi.repository import Gdk, GLib, Gtk
 from services.launcher import Item, Sources
 from services import mock
 from services.monitors import Monitor
-from shared.ui import Glider, HintEntry
-from shared.widgets import flag, line, slide, text
+from shared.ui import Glider, HintEntry, input_box
+from shared.widgets import cursor, flag, line, slide, text
 from shared.window import FocusPopup
 
 
@@ -51,21 +51,23 @@ class LauncherWindow(FocusPopup):
             orientation="v",
             style_classes=("launcher",),
             children=[
-                Box(spacing=10, style_classes=("launcher-search",), children=[text("\U000F0349", "launcher-icon"), search]),
+                input_box(Box(spacing=10, children=[text("\U000F0349", "launcher-icon"), search]), self.entry, classes=("launcher-search",)),
                 self.hint,
                 self.reveal,
             ],
         )
-        super().__init__(monitor, "fabric-launcher", "d", panel, drop=4, width=520)
+        super().__init__(monitor, "fabric-launcher", panel, drop=4, width=520)
         self.connect("key-press-event", self._on_nav)
         self.connect("show", lambda *_: self._open())
 
     def _open(self) -> None:
         # ponytail: rescans .desktop files on every open (~ms); cache + Gio.AppInfoMonitor if it ever lags
         self.sources.reset([] if mock.ENABLED else get_desktop_applications())
-        self.entry.set_text("")
+        if self.entry.get_text():
+            self.entry.set_text("")  # "changed" fires refresh()
+        else:
+            self.refresh()
         self.entry.grab_focus()
-        self.refresh()
 
     def refresh(self) -> None:
         query = self.entry.get_text()
@@ -81,11 +83,11 @@ class LauncherWindow(FocusPopup):
             body: Any = name
             if item.detail:
                 body = Box(orientation="v", h_expand=True, children=[name, line(item.detail, "launcher-detail")])
-            row = Button(
+            row = cursor(Button(
                 style_classes=("launcher-row",),
                 child=Box(spacing=10, children=[icon, body]),
                 on_clicked=lambda *_, i=index: self.launch(i),
-            )
+            ), "pointer")
             # motion, not enter: a re-render under a resting pointer sends enter but no motion
             row.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
             row.connect("motion-notify-event", lambda *_, i=index: self._hover(i))

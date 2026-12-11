@@ -8,7 +8,7 @@ from modules.base import Module
 from modules.sysmon.window import HISTORY, SystemMonitorWindow
 from services import mock
 from services.state import JsonState
-from shared.constants import SCRIPTS
+from services.paths import SCRIPTS
 
 
 class Sysmon(Module):

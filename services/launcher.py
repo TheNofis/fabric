@@ -16,9 +16,9 @@ from functools import cache
 from typing import Any
 from urllib.parse import quote_plus, urlparse
 
-from shared.constants import ROOT, RUNTIME
-from shared.widgets import capture, copy_text, run
-from services import hyprland, mock
+from services import mock
+from services.paths import ROOT, STATE
+from services.proc import capture, copy_text, run
 
 MAX_RESULTS = 7
 FREQUENT = 6  # rows on an empty query
@@ -26,7 +26,7 @@ TERMINAL = "st"
 BROWSER = "chromium"
 SEARCH_URL = "https://www.google.com/search?q="
 SITES_FILE = ROOT / "sites.toml"
-USAGE_FILE = RUNTIME / "launcher.json"
+USAGE_FILE = STATE / "launcher.json"
 
 
 @dataclass
@@ -60,8 +60,10 @@ def _eval(node: ast.AST) -> float:
         case ast.Name(id=name) if isinstance(_MATH.get(name), float):
             return _MATH[name]
         case ast.Call(func=ast.Name(id=name), args=args, keywords=[]) if callable(_MATH.get(name)):
-            # ponytail: factorial(10**6) can still stall for seconds; cap args if that ever bites
-            return _MATH[name](*map(_eval, args))
+            evaluated = [_eval(arg) for arg in args]
+            if name in ("factorial", "comb", "perm") and any(abs(value) > 1000 for value in evaluated):
+                raise ValueError("argument too large")
+            return _MATH[name](*evaluated)
     raise ValueError("unsupported expression")
 
 
@@ -96,6 +98,8 @@ def fuzzy(query: str, name: str) -> int | None:
     a web query like "hello" doesn't match "Hardware Locality lstopo"; spans starting a word win.
     """
     query = query.replace(" ", "")
+    if not query:
+        return None
     initials = iter("".join(word[0] for word in _WORD.findall(name)).lower())
     if all(char in initials for char in query):
         return 0
@@ -234,11 +238,11 @@ def load_sites() -> list[Site]:
 # --- power -------------------------------------------------------------------
 
 POWER = (
-    ("lock", "\U000F033E", (str(ROOT / "lock.sh"),), False),  # D-Bus call back into the shell: runs after the launcher hid
-    ("suspend", "\U000F0904", ("loginctl", "suspend"), False),
+    ("lock", "\U000F033E", ("sh", "-c", "pidof hyprlock || exec hyprlock"), False),
+    ("suspend", "\U000F0904", ("loginctl", "suspend"), True),
     ("reboot", "\U000F0709", ("loginctl", "reboot"), True),
     ("shutdown", "\U000F0425", ("loginctl", "poweroff"), True),
-    ("logout", "\U000F0343", ("hyprctl", "dispatch", "hl.dsp.exit()") if hyprland.ACTIVE else ("i3-msg", "exit"), True),
+    ("logout", "\U000F0343", ("hyprctl", "dispatch", "hl.dsp.exit()"), True),
 )
 
 
@@ -321,6 +325,7 @@ class Sources:
         self.apps: list[Any] = []
         self.usage: dict[str, int] = {} if mock.ENABLED else load_usage()
         self._history: list[str] | None = None
+        self._history_gen = 0
 
     def reset(self, apps: list[Any]) -> None:
         if mock.ENABLED:
@@ -333,6 +338,7 @@ class Sources:
         else:
             self.apps = apps + load_sites()
         self._history = None  # re-read lazily, only if "c:" is typed during this open
+        self._history_gen += 1
 
     def search(self, query: str, app_icon: Callable[[Any], Any], web_icon: Any) -> list[Item]:
         stripped = query.strip()
@@ -344,7 +350,8 @@ class Sources:
         if stripped.lower().startswith("c:"):
             if self._history is None:
                 self._history = []  # until copyq answers; asked once per open
-                read_clipboard_history(self._loaded)
+                gen = self._history_gen
+                read_clipboard_history(lambda history, g=gen: self._loaded(history, g))
             return clipboard(stripped[2:], self._history)
         if stripped.startswith(":"):
             return [Item(char, name, lambda char=char: copy_text(char)) for char, name in emoji(stripped[1:])]
@@ -353,17 +360,22 @@ class Sources:
             items.append(Item(web_icon, f"Open {url}", lambda: run(BROWSER, url)))
         if (result := calc(stripped)) is not None:
             items.append(Item("\U000F00EC", f"= {result}", lambda: copy_text(result)))
-        items += power(stripped)  # before apps: a typed power keyword is deliberate, and it asks to confirm
+        power_items = power(stripped)
+        exact_power = any(name == stripped.lower() for name, *_ in POWER)
+        if exact_power:
+            items += power_items
         apps = rank(stripped, self.apps, self.usage)
-        exact = bool(items) or any(stripped.lower() in _haystack(app) for app in apps)
+        exact = bool(items or power_items) or any(stripped.lower() in _haystack(app) for app in apps)
         items += [self.item(app, app_icon) for app in apps]
+        if not exact_power:
+            items += power_items  # apps beat partial power prefixes ("lo" -> LibreOffice before Lock)
         if exact:
             return items
         # only fuzzy guesses (or nothing): the query is probably meant for the web
         return items[:MAX_RESULTS - 1] + [Item(web_icon, f"Search “{stripped}” in Chromium", lambda: run(BROWSER, SEARCH_URL + quote_plus(stripped)))]
 
-    def _loaded(self, history: list[str]) -> None:
-        if self._history == []:  # not reset() by a newer open in between
+    def _loaded(self, history: list[str], gen: int) -> None:
+        if gen == self._history_gen:  # not reset() by a newer open in between
             self._history = history
             self.on_change()
 
@@ -377,7 +389,58 @@ class Sources:
             return
         self.usage[app.name] = self.usage.get(app.name, 0) + 1
         try:
-            USAGE_FILE.write_text(json.dumps(self.usage))
+            temp = USAGE_FILE.with_suffix(".tmp")
+            temp.write_text(json.dumps(self.usage))
+            temp.replace(USAGE_FILE)
         except OSError as error:
             print(f"launcher usage: {error}", file=sys.stderr)
         app.launch()
+
+
+def check() -> None:
+    App = type("App", (), {})
+    apps = [App(), App(), App()]
+    for app, (name, generic, exe) in zip(apps, (("Firefox", "Web Browser", "firefox"), ("Kitty", "Terminal", "kitty"), ("Nautilus", "Files", "nautilus"))):
+        app.display_name, app.name, app.generic_name, app.executable = name, name, generic, exe
+    assert rank("", apps) == []
+    assert rank("fi", apps) == [apps[0], apps[2]]  # name prefix before generic-name match
+    assert rank("TERM", apps) == [apps[1]]
+    assert [calc(q) for q in ("2+2*3", "2^10", "10/4", "sqrt(16)", "-3", "(1+2)*pi")] == ["8", "1024", "2.5", "4", "-3", "9.42477796077"]
+    assert [calc(q) for q in ("42", "pi", "firefox", "9**9**9", "1/0", "sqrt(-1)", "__import__('os')", "(-8)**0.5", "factorial(10**6)")] == [None] * 9
+    assert fuzzy("   ", "Chromium") is None
+    assert rank("fi", apps, {"Nautilus": 5}) == [apps[0], apps[2]]  # prefix beats usage
+    apps[1].display_name = apps[1].name = "Files Kitty"
+    assert rank("fi", apps, {"Files Kitty": 3}) == [apps[1], apps[0], apps[2]]  # usage breaks prefix ties
+    assert [i.label for i in power("lo")] == ["Lock", "Logout"] and not power("lo")[0].confirm
+    assert [i.label for i in power("re")] == ["Reboot"] and power("re")[0].confirm and power("r") == []
+    assert [i.label for i in commands(" htop ")] == ["Run in terminal: htop", "Run in background: htop"] and commands(" ") == []
+    assert [i.label for i in clipboard("FO", ["foo\nbar", "baz", ""])] == ["foo bar"]
+    assert clipboard("", ["", "x"])[0].label == "[image]"
+    assert emoji("fire")[0] == ("\U0001F525", "fire") and emoji("") == []
+    assert fuzzy("vsc", "Visual Studio Code") == 0 and fuzzy("loc", "LibreOffice Calc") == 0
+    assert fuzzy("chrmium", "Chromium") == 8 and fuzzy("hello", "Hardware Locality lstopo") is None
+    assert fuzzy("xyz", "Chromium") is None
+    assert fuzzy("tg", "Telegram") < fuzzy("tg", "Godot Engine")  # word start beats a tighter mid-word run
+    vsc, chromium = App(), App()
+    vsc.display_name = vsc.name = "Visual Studio Code"
+    chromium.display_name = chromium.name = "Chromium"
+    for app in (vsc, chromium):
+        app.generic_name, app.executable = None, None
+    assert rank("vsc", [chromium, vsc]) == [vsc]
+    assert rank("chrmium", [chromium, vsc]) == [chromium]
+    telegram, dst = App(), App()
+    telegram.display_name = telegram.name = "Telegram"
+    dst.display_name = dst.name = "Don't Starve Together"
+    for app in (telegram, dst):
+        app.generic_name, app.executable = None, None
+    assert rank("tg", [telegram, dst]) == [dst, telegram] and rank("tg", [telegram, dst], {"Telegram": 1}) == [telegram, dst]
+    assert rank("co", [vsc, chromium]) == [vsc, chromium]  # substring ("code") before fuzzy (c..o)
+    assert [as_url(q) for q in ("https://youtube.com/watch?v=1", "youtube.com", "grafana.sj24.ru/dashboards", "localhost:3000")] == [
+        "https://youtube.com/watch?v=1", "https://youtube.com", "https://grafana.sj24.ru/dashboards", "https://localhost:3000"]
+    assert [as_url(q) for q in ("2.5", "hello world", "chromium", "a.b c")] == [None] * 4
+    sites = parse_sites('[GitHub]\nurl = "https://github.com"\n[Grafana]\nurl = "https://grafana.sj24.ru/dashboards"\nicon = "G"\n[Broken]\nicon = "x"\n')
+    assert [(site.name, site.icon) for site in sites] == [("GitHub", "\U000F059F"), ("Grafana", "G")]
+    assert rank("sj24", sites) == [sites[1]] and rank("gh", sites) == [sites[0]]
+    assert len(parse_sites(SITES_FILE.read_text())) == len(tomllib.loads(SITES_FILE.read_text()))  # every entry parses
+    host = parse_sites('[box]\nssh = "u@h -p 22"\n')[0]
+    assert (host.ssh, host.detail, host.generic_name) == ("u@h -p 22", "u@h -p 22", "ssh u@h -p 22") and rank("ssh", [host]) == [host]

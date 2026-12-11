@@ -3,7 +3,7 @@ what is coming (and what was missed) at a glance; a click opens that day in Dayl
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from fabric.widgets.box import Box
@@ -13,11 +13,9 @@ from gi.repository import Gdk, Gtk
 from shared.ui.month import grid_days, month_start
 from services import mock
 from services.monitors import Monitor
-from modules.dayline.store import up_next
-from modules.dayline.times import relative
 from services.system import ClockState
 from shared.ui import DateHeading, MonthView
-from shared.widgets import flag, line, text
+from shared.widgets import cursor, flag, line, relative, text
 from shared.window import BarPanel
 
 
@@ -44,6 +42,27 @@ class CalendarWindow(BarPanel):
             self.shift(-1 if event.direction == Gdk.ScrollDirection.UP else 1)
         return True
 
+    def _on_key_press(self, widget: Any, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Page_Up:
+            self.shift(-1)
+            return True
+        if event.keyval == Gdk.KEY_Page_Down:
+            self.shift(1)
+            return True
+        step = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1, Gdk.KEY_Up: -7, Gdk.KEY_Down: 7}.get(event.keyval)
+        if step is not None and (focus := self.get_focus()):
+            cells = [cell for cell, _ in self.grid.pages.pages[self.grid.pages.current]]
+            if focus in cells:
+                target = cells.index(focus) + step
+                if 0 <= target < len(cells):
+                    cells[target].grab_focus()
+                    return True
+                self.shift(-1 if step < 0 else 1)
+                new_cells = [cell for cell, _ in self.grid.pages.pages[self.grid.pages.current]]
+                new_cells[target % len(new_cells)].grab_focus()
+                return True
+        return super()._on_key_press(widget, event)
+
     def on_clock(self, now: datetime) -> None:
         if now.date() == self.today and self.heading.number.get_text():
             return
@@ -52,24 +71,28 @@ class CalendarWindow(BarPanel):
         self.render_next()  # also the heading's detail: the grid below already names the month
         self.show_month(self.today if following else self.month)
 
+    def dayline(self) -> Any:
+        """The Dayline module (built after the calendars): its notes and Up next."""
+        return self.shell.modules.get("dayline")
+
     def open_day(self, day: date) -> None:
-        if dayline := self.shell.modules.get("dayline"):
+        if dayline := self.dayline():
             self.hide()
-            dayline.window.show_day(day)
+            dayline.window.show_day(day, self.monitor)
 
     def show_month(self, day: date, direction: int = 0) -> None:
         """direction: sign says which way the grid slides (0: in place)."""
         self.month = month_start(day)
-        notes = getattr(self.shell.modules.get("dayline"), "notes", None)
+        notes = self.dayline().notes.value if self.dayline() else []
         now = datetime.combine(self.today, datetime.now().time())
-        busy = {n.day for n in notes.value if n.day and not n.done and not n.deleted} if notes else set()
-        late = {n.day for n in notes.value if n.overdue(now)} if notes else set()
+        busy = {n.day for n in notes if n.day and not n.done}
+        late = {n.day for n in notes if n.overdue(now)}
         self.grid.render(self.month, grid_days(self.month), self.today, direction, away=self.month != month_start(self.today),
                        marks=lambda cell: {"busy": cell.isoformat() in busy, "overdue": cell.isoformat() in late})
 
     def render_next(self) -> None:
-        notes = getattr(self.shell.modules.get("dayline"), "notes", None)
-        shown = [n for n in notes.value if not n.deleted] if notes else []
+        dayline = self.dayline()
+        shown = dayline.notes.value if dayline else []  # the visible notes: no tombstones
         now = datetime.combine(self.today, datetime.now().time())
         today = [n for n in shown if n.day == self.today.isoformat() and not n.done]
         late = sum(n.overdue(now) for n in shown)
@@ -77,14 +100,13 @@ class CalendarWindow(BarPanel):
         self.heading.set_day(self.today, f"{detail} · {late} missed" if late else detail)
         for child in self.next.get_children():
             child.destroy()
-        coming = up_next(shown, now)
+        coming = dayline.up_next(now) if dayline else []
         self.next.set_visible(bool(coming))
         for note in coming:
             day = date.fromisoformat(note.day)
             when = text(f"{relative(day, self.today) if abs((day - self.today).days) < 2 else f'{day:%a %d}'} {note.time}".strip(), "cal-when", xalign=0)
             label = line(note.text, "cal-text")  # the grid, not a long note, sets the width
-            row = Button(child=Box(spacing=10, children=[when, label]), style_classes=("cal-note",), on_clicked=lambda *_, day=day: self.open_day(day))
-            row.set_can_focus(False)
+            row = cursor(Button(child=Box(spacing=10, children=[when, label]), style_classes=("cal-note",), on_clicked=lambda *_, day=day: self.open_day(day)), "pointer")
             flag(row, "overdue", note.overdue(now))
             self.next.add(row)
         self.next.show_all()

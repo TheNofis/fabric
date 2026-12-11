@@ -72,7 +72,7 @@ def call(notes: Notes, command: str, args: dict[str, Any]) -> Any:
     if command == "lists":
         return [title for _, title, _ in notes.lists]
     if command == "tasks":
-        start, end = args.get("from", ""), args.get("to", "")
+        start, end = args.get("from") or "", args.get("to") or ""
         only = list_id(notes, args["list"]) if args.get("list") else None
         return [shown(notes, note) for note in notes.value
                 if (args.get("include_done") or not note.done) and (not only or note.list_id == only)
@@ -109,6 +109,7 @@ def check() -> None:
     assert call(notes, "update", {"id": 1, "time": "10:30", "flagged": True})["time"] == "10:30"
     assert [t["id"] for t in call(notes, "tasks", {"list": "Work"})] == [2]
     assert [t["id"] for t in call(notes, "tasks", {"from": "2026-10-10", "to": "2026-10-10"})] == [1]
+    assert [t["id"] for t in call(notes, "tasks", {"from": None, "to": "2026-10-10"})] == [1]
     assert call(notes, "done", {"id": 1})["done"] and len(call(notes, "tasks", {})) == 1
     assert len(call(notes, "tasks", {"include_done": True})) == 2
     assert call(notes, "delete", {"id": 2}) == "deleted" and call(notes, "lists", {}) == ["Personal", "Work"]

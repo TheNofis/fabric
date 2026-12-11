@@ -159,13 +159,15 @@ class Notes(State):
         today = (now or datetime.now()).date()
         if note.done:
             changed = replace(note, done="")
-        elif note.repeat and note.day:
+        elif len(note.repeat) == 2 and note.repeat[0] in (1, 2, 3, 4) and note.day:
             changed = self._armed(replace(note, day=next_occurrence(date.fromisoformat(note.day), note.repeat).isoformat()), now)
         else:
             changed = replace(note, done=today.isoformat())
         self._save([self._touched(changed) if item.id == note_id else item for item in self.all], local=True)
 
     def delete(self, note_id: int) -> None:
+        if self.find(note_id) is None:
+            return
         # an iCloud note leaves a tombstone, so an offline delete still reaches iCloud later
         self._save([
             self._touched(replace(note, deleted=True)) if note.remote_id else None
@@ -299,7 +301,7 @@ def check() -> None:
     notes.update(dentist.id, today + timedelta(days=2), "15:00", "Dentist, moved", morning)
     assert notes.on(today + timedelta(days=2))[0].fired is False
     notes.delete(dentist.id)
+    notes.delete(999999)  # missing id: no-op
     assert [n.text for n in Notes(path).value] == ["Buy milk", "Standup"]  # persisted
     path.write_text("{broken")
     assert Notes(path).value == [] and path.with_suffix(".broken.json").exists()
-    print("dayline store: ok")

@@ -14,3 +14,4 @@
 .layout-osd-row { margin: -4px -8px; }
 .layout-osd-segments.ui-segmented-thumb { border-radius: 15px; }
 .layout-osd-segments.caps-lock .ui-segment.active { color: @info; }
+.layout-osd-caps { margin: 6px 8px 6px 0; }

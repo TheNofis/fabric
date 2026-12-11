@@ -11,22 +11,22 @@ hands results back on the GTK loop, so the panel never waits on Bluetooth.
 from __future__ import annotations
 
 import json
-import os
 import re
 import socket
 import threading
+import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Any, Callable
 
 from gi.repository import GLib
 
 from services import mock
 from services.bluez import Bluez
+from services.paths import RUNTIME_DIR, SCRIPTS
+from services.proc import capture
 from services.state import State
 
-SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "tether" / "tetherd.sock"
+SOCKET = RUNTIME_DIR / "tether" / "tetherd.sock"
 CODE = re.compile(r"(?<![\d+])(\d{4,8}|\d{3}[- ]\d{3})(?!\d)")
 CODE_WORDS = re.compile(r"code|код|пароль|password|pin|otp|verif|подтвержд", re.I)
 
@@ -224,6 +224,13 @@ class Tether(State):
             self.connection()
         self._work(lambda: _request({"command": "bt_set_enabled", "enabled": on}), done)
 
+    def set_hotspot(self, active: bool, done: Callable[[bool], None]) -> None:
+        if mock.ENABLED:
+            GLib.timeout_add(600, lambda: done(True) or False)
+            return
+        args = [str(SCRIPTS / "hotspot.sh"), "on" if active else "off", self.address, str(self.value.get("name") or "iPhone")]
+        capture(args, lambda ok, _out, _err: done(ok))
+
     def messages(self, thread: str, done: Callable[[list[Message] | None], None]) -> None:
         if mock.ENABLED:
             done([Message(str(i), body, out, True, mock.NOW.timestamp() - ago) for i, (out, ago, body) in enumerate(_MOCK_MESSAGES.get(thread, []))])
@@ -282,7 +289,7 @@ class Tether(State):
                 pass
             # phone None, not False: the link is unknown while tetherd is away, not dropped
             GLib.idle_add(lambda: self._set(online=False, phone=None, enabled=None, daemon=SOCKET.exists()) or False)
-            threading.Event().wait(5)
+            time.sleep(5)
 
     def _on_event(self, event: dict[str, Any]) -> None:
         kind = event.get("command", "")
@@ -335,7 +342,7 @@ _MOCK_BLUEZ = {"attached": True, "audio": "streaming", "name": "iPhone", "batter
 _MOCK_CONTACTS = [("Аня", "tel:+79617417888"), ("Артём Пузо", "tel:+79020113747"), ("Бабушка", "tel:+79930336379"), ("Брат Тимофей", "tel:+79503045003"), ("Глеб Матвеев", "tel:+79220827679")]
 
 
-if __name__ == "__main__":
+def check() -> None:
     assert code_in("Your Apple Account Code is: 136438. Don't share it with anyone.") == "136438"
     assert code_in("7110 - код подтверждения Cloud.ru") == "7110"
     assert code_in("Код 123-456 для входа") == "123456"
@@ -360,4 +367,3 @@ if __name__ == "__main__":
     echo = [Message("1", "hi", True, True, 100), Message("local-100-1", "hi", True, True, 101), Message("local-200-2", "pending", True, True, 200),
             Message("2", "hi", False, True, 102)]
     assert [m.handle for m in without_echoes(echo)] == ["1", "local-200-2", "2"]
-    print("tether self-check: ok")

@@ -16,7 +16,6 @@ from modules.dayline.store import DATA_DIR, Note, Notes, stamp
 
 ICLOUD_DIR = DATA_DIR / "icloud"  # session cookies; the password is in the keyring (pyicloud's entry)
 ACCOUNT_FILE = ICLOUD_DIR / "account"  # the Apple ID; written by `python -m modules.dayline.icloud login`
-LOGIN_HINT = "run: ~/.config/fabric/.venv/bin/python -m modules.dayline.icloud login"
 
 
 class LoginNeeded(Exception):
@@ -108,14 +107,20 @@ def exchange(service: Any, pending: list[Note], cursor: str | None, default_list
 def connect() -> Any:
     """The Reminders service of the saved account; LoginNeeded when a person has to step in."""
     from pyicloud import PyiCloudService
-    from pyicloud.exceptions import PyiCloudFailedLoginException, PyiCloudNoStoredPasswordAvailableException
+    from pyicloud.exceptions import PyiCloudAPIResponseException, PyiCloudFailedLoginException
 
+    # Skip loading the keyring password so background sync can only reuse the session.
+    api = PyiCloudService(ACCOUNT_FILE.read_text().strip(), cookie_directory=str(ICLOUD_DIR), authenticate=False)
     try:
-        api = PyiCloudService(ACCOUNT_FILE.read_text().strip(), cookie_directory=str(ICLOUD_DIR))
-    except (PyiCloudFailedLoginException, PyiCloudNoStoredPasswordAvailableException) as error:
-        raise LoginNeeded(str(error)) from error
+        api.authenticate()
+    except PyiCloudFailedLoginException as error:
+        # pyicloud falls back to password auth after a failed token request, even when offline.
+        token_error = getattr(error.__context__, "__cause__", None)
+        if isinstance(token_error, PyiCloudAPIResponseException) and token_error.code in (None, 429, 502, 503, 504):
+            raise token_error
+        raise LoginNeeded from error
     if api.requires_2fa or api.requires_2sa:
-        raise LoginNeeded("the session expired, 2FA needed")
+        raise LoginNeeded
     return api.reminders
 
 
@@ -125,47 +130,62 @@ class Sync:
     Network work runs in a thread; results come back to the main loop, the only place Notes changes.
     """
 
-    def __init__(self, notes: Notes, notify: Callable[[str, str], None], connect: Callable[[], Any] = connect):
-        self.notes, self.notify, self.connect = notes, notify, connect
+    def __init__(self, notes: Notes, login_needed: Callable[[bool], None], connect: Callable[[], Any] = connect):
+        self.notes, self.login_needed, self.connect = notes, login_needed, connect
         self.service: Any = None
         self.busy = self.again = False
-        self.blocked: float | None = None  # account file mtime at a failed login: no retry until it changes
+        self.debounce_timer = 0
+        self.blocked: int | None = None  # account file mtime at a failed login: no retry until it changes
         notes.on_change = self.soon
         GLib.timeout_add_seconds(300, lambda: self.run() or True)
         self.run()
 
     def soon(self) -> None:
-        GLib.timeout_add(1500, lambda: self.run() and False)  # a burst of edits goes out as one round
+        if self.debounce_timer:
+            GLib.source_remove(self.debounce_timer)
+        self.debounce_timer = GLib.timeout_add(1500, self._debounced)  # a burst of edits goes out as one round
+
+    def _debounced(self) -> bool:
+        self.debounce_timer = 0
+        self.run()
+        return False
 
     def run(self) -> None:
-        if not ACCOUNT_FILE.exists() or self.blocked == ACCOUNT_FILE.stat().st_mtime:
+        try:
+            account_mtime = ACCOUNT_FILE.stat().st_mtime_ns
+        except FileNotFoundError:
+            return
+        if self.blocked == account_mtime:
             return
         if self.busy:
             self.again = True
             return
         self.busy = True
-        args = (self.notes.pending(), self.notes.cursor, self.notes.list)
+        args = (self.notes.pending(), self.notes.cursor, self.notes.list, account_mtime)
         threading.Thread(target=self.work, args=args, daemon=True).start()
 
-    def work(self, pending: list[Note], cursor: str | None, default_list: str) -> None:
+    def work(self, pending: list[Note], cursor: str | None, default_list: str, account_mtime: int) -> None:
         try:
             if self.service is None:
                 self.service = self.connect()
             from tzlocal import get_localzone_name
 
             result = exchange(self.service, pending, cursor, default_list, get_localzone_name())
-            GLib.idle_add(self.done, result, None)
+            GLib.idle_add(self.done, result, None, account_mtime)
         except Exception as error:  # noqa: BLE001 — offline, Apple hiccup, expired session: next round retries
             self.service = None
-            GLib.idle_add(self.done, None, error)
+            GLib.idle_add(self.done, None, error, account_mtime)
 
-    def done(self, result: tuple | None, error: Exception | None) -> bool:
+    def done(self, result: tuple | None, error: Exception | None, account_mtime: int) -> bool:
         self.busy = False
         if result:
             self.notes.applied(*result)
+            if self.blocked is not None:
+                self.blocked = None
+                self.login_needed(False)
         elif isinstance(error, LoginNeeded):
-            self.blocked = ACCOUNT_FILE.stat().st_mtime
-            self.notify("iCloud needs a login", f"{error}\n{LOGIN_HINT}")
+            self.blocked = account_mtime
+            self.login_needed(True)
         else:
             print(f"dayline sync: {type(error).__name__}: {error}", file=sys.stderr)
         if self.again:
@@ -174,30 +194,124 @@ class Sync:
         return False
 
 
-def login() -> None:
-    """Interactive: Apple ID, password (kept in the keyring), the 2FA code. Sync picks it up within 5 minutes or when the panel opens."""
+def login(saved: bool = False) -> None:
+    """Refresh the saved account from Dayline, or enter an Apple ID from the CLI."""
     from getpass import getpass
 
+    from keyring.errors import KeyringError
     from pyicloud import PyiCloudService
-    from pyicloud.utils import store_password_in_keyring
+    from pyicloud.exceptions import PyiCloudException, PyiCloudFailedLoginException
+    from pyicloud.utils import get_password_from_keyring, store_password_in_keyring
 
-    apple_id = input("Apple ID: ").strip()
-    password = getpass("Password: ")
-    api = PyiCloudService(apple_id, password, cookie_directory=str(ICLOUD_DIR))
-    if api.requires_2fa:
-        if not api.validate_2fa_code(input("2FA code: ").strip()):
-            sys.exit("wrong code")
-        if not api.is_trusted_session:
-            api.trust_session()
-    store_password_in_keyring(apple_id, password)
+    stored_password = None
+    if saved:
+        try:
+            apple_id = ACCOUNT_FILE.read_text().strip()
+        except FileNotFoundError:
+            sys.exit("No Apple Account is configured for Dayline.")
+        print(f"Apple ID: {apple_id}")
+        try:
+            stored_password = get_password_from_keyring(apple_id)
+        except KeyringError:
+            pass
+    else:
+        apple_id = input("Apple ID: ").strip()
+
+    password = stored_password or getpass("Password: ")
+    try:
+        try:
+            api = PyiCloudService(apple_id, password, cookie_directory=str(ICLOUD_DIR))
+        except PyiCloudFailedLoginException:
+            if not stored_password:
+                raise
+            print("Apple rejected the saved sign-in. Enter your current password.")
+            password = getpass("Password: ")
+            api = PyiCloudService(apple_id, password, cookie_directory=str(ICLOUD_DIR))
+        finish_login(api)
+        lists = api.reminders.lists()
+    except PyiCloudException as error:
+        sys.exit(f"iCloud sign-in failed: {error}")
+    if password != stored_password:
+        try:
+            store_password_in_keyring(apple_id, password)
+        except KeyringError:
+            print("Signed in. The keyring could not save the password.")
     ICLOUD_DIR.mkdir(parents=True, exist_ok=True)
     ACCOUNT_FILE.write_text(apple_id)
-    print("lists:", ", ".join(item.title for item in api.reminders.lists()))
+    print("lists:", ", ".join(item.title for item in lists))
+
+
+def finish_login(api: Any) -> None:
+    from getpass import getpass
+
+    if api.requires_2fa:
+        print("Check your Apple device for a verification code.")
+        while True:
+            code = getpass("Verification code (6 digits): ").strip()
+            if len(code) == 6 and code.isascii() and code.isdecimal():
+                break
+            print("Enter the six digits shown on your Apple device.")
+        if not api.validate_2fa_code(code):
+            sys.exit("Apple did not accept the code. Open iCloud sign-in again to request a new one.")
+        if not api.is_trusted_session and not api.trust_session():
+            sys.exit("Apple could not trust this session. Open iCloud sign-in again to retry.")
+    if api.requires_2sa:
+        sys.exit("This account requires legacy two-step verification, which Dayline does not support.")
+
+
+def check_login() -> None:
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+
+    from pyicloud.exceptions import PyiCloudAPIResponseException, PyiCloudFailedLoginException
+
+    with TemporaryDirectory() as directory:
+        account = Path(directory) / "account"
+        account.write_text("test@example.com")
+        with patch.dict(globals(), ACCOUNT_FILE=account, ICLOUD_DIR=account.parent), patch("pyicloud.PyiCloudService") as service:
+            api = service.return_value
+            api.authenticate.side_effect = PyiCloudFailedLoginException("No session token available")
+            try:
+                connect()
+            except LoginNeeded:
+                pass
+            else:
+                raise AssertionError("expired session must stop background sync")
+            service.assert_called_once_with("test@example.com", cookie_directory=directory, authenticate=False)
+            api.authenticate.assert_called_once_with()
+
+            def offline() -> None:
+                try:
+                    raise PyiCloudFailedLoginException("Invalid authentication token") from PyiCloudAPIResponseException("Request failed")
+                except PyiCloudFailedLoginException:
+                    raise PyiCloudFailedLoginException("No password set")
+
+            api.authenticate.side_effect = offline
+            try:
+                connect()
+            except PyiCloudAPIResponseException:
+                pass
+            else:
+                raise AssertionError("network failures must remain retryable")
+            api.authenticate.side_effect = None
+            api.requires_2fa = api.requires_2sa = False
+            assert connect() is api.reminders
+
+            api.requires_2fa = True
+            with patch("pyicloud.utils.get_password_from_keyring", return_value="saved-password"), \
+                    patch("getpass.getpass", side_effect=["12345", "012345"]) as prompt, patch("builtins.print"):
+                login(saved=True)
+            service.assert_called_with("test@example.com", "saved-password", cookie_directory=directory)
+            assert prompt.call_count == 2
+            api.validate_2fa_code.assert_called_once_with("012345")
 
 
 def check() -> None:
     import tempfile
     from pathlib import Path
+
+    check_login()
 
     # --- sync against a fake Reminders service ---
     from copy import copy
@@ -329,8 +443,13 @@ def check() -> None:
     sync(store, cloud)
     assert all(n.text != "Old task" for n in store.all)
     assert Notes(path).cursor == store.cursor and Notes(path).lists == store.lists  # persisted
-    print("dayline sync: ok")
 
 
 if __name__ == "__main__":
-    login() if sys.argv[1:] == ["login"] else check()
+    if sys.argv[1:] in (["login"], ["login", "--saved"]):
+        try:
+            login(saved="--saved" in sys.argv)
+        except (EOFError, KeyboardInterrupt):
+            sys.exit("iCloud sign-in cancelled.")
+    else:
+        check()

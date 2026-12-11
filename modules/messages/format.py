@@ -38,14 +38,6 @@ def search(query: str, threads: list[Thread], contacts: list[tuple[str, str]]) -
 
 
 def check() -> None:
-    from datetime import datetime, timedelta
-
-    from shared.widgets import day_label, short_time
-
-    today = datetime(2026, 10, 8, 21, 0)
-    stamps = [today.replace(hour=9), today - timedelta(days=1), today - timedelta(days=3), today - timedelta(days=30), today - timedelta(days=400)]
-    assert [short_time(s.timestamp(), today) for s in stamps] == ["09:00", "Yesterday", "Mon", "8 Sep", "3 Sep 2025"]
-    assert [day_label(s.date(), today.date()) for s in stamps[:4]] == ["Today", "Yesterday", "Monday", "Tuesday, 8 September"]
     assert phone("+79220827679") == "+7 922 082-76-79" and phone("89264747777") == "8 926 474-77-77" and phone("megafon") == "megafon"
     assert dialable("+7 (922) 082-76-79") == "tel:+79220827679" and dialable("Глеб") is None and dialable("12") is None
     gleb = Thread("tel:+79220827679", "Глеб", "+79220827679", "see you", 0, 0, True)
@@ -55,4 +47,3 @@ def check() -> None:
     assert search("anna", [gleb], contacts) == ([], [("Anna", "tel:+79001112233")], None)
     assert search("922 082", [gleb], contacts)[0] == [gleb]  # digits match a formatted number
     assert search("+7 999 000 11 22", [gleb], contacts) == ([], [], "tel:+79990001122")
-    print("messages format: ok")

@@ -1,19 +1,23 @@
-"""Paths and shared layout metrics."""
+"""Layout metrics shared by the windows. Paths: services/paths.py."""
 
-from pathlib import Path
+from services import hyprland
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "scripts"
-RUNTIME = Path.home() / ".cache" / "fabric-shell"
-RUNTIME.mkdir(parents=True, exist_ok=True)
-DND_FILE = RUNTIME / "dnd"
 
-I3_GAP = 15
+def gaps_out(fallback: tuple[int, ...] = (20, 30, 30, 30)) -> tuple[int, ...]:
+    """Hyprland's general:gaps_out (top, right, bottom, left): popups line up with the tiled windows."""
+    css = str((hyprland.query("getoption general:gaps_out") or {}).get("css", ""))
+    try:
+        values = tuple(round(float(value)) for value in css.split())
+    except ValueError:
+        return fallback
+    return values if len(values) == 4 else fallback
+
+
+BAR_HEIGHT = 40  # the bar's exclusive zone: windows start below it
 POPUP_INSET = 10  # popups sit this far inside the tiled-window area instead of on its edge
-CONTENT_GAP = I3_GAP * 2 + POPUP_INSET
-BAR_TOP = 5
-BAR_HEIGHT = 40
-POPUP_TOP = BAR_TOP + BAR_HEIGHT + I3_GAP + POPUP_INSET
+GAP_TOP, GAP_SIDE = gaps_out()[:2]
+CONTENT_GAP = GAP_SIDE + POPUP_INSET  # from the output's side (and bottom) edge to a popup
+POPUP_TOP = BAR_HEIGHT + GAP_TOP + POPUP_INSET  # from the output's top edge to a popup under the bar
 
 GIB = 1073741824
 HOT = 80  # °C: a temperature past this is shown as an alert (bar, system monitor)

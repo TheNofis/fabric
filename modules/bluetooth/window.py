@@ -9,10 +9,10 @@ from __future__ import annotations
 from typing import Any
 
 from fabric.widgets.box import Box
+from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gtk, Pango
 
-from services.bluez import Bluez
-from modules.bluetooth.logic import devices
+from services.bluez import Bluez, devices
 from shared.ui import big_value, button, check, header, icon_button, list_row, page_kwargs, row_list, switch
 from shared.widgets import flag, say, text
 
@@ -24,7 +24,6 @@ class BluetoothPage(Box):
         self.pending: dict[str, str] = {}  # device path -> what is happening to it ("Connecting…")
         self.open = ""  # paired device with its options (disconnect, forget) shown
         self.arming = ""  # device whose Forget was clicked once; the second click removes it
-        self.syncing = False
         self.shown: Any = None
 
         self.name = big_value()
@@ -44,14 +43,19 @@ class BluetoothPage(Box):
             widget.set_no_show_all(True)
             widget.hide()  # Fabric widgets start visible
 
-        super().__init__(**page_kwargs(), children=[Box(orientation="v", spacing=2, children=[self.name, self.detail]), self.mine, self.nearby])
+        sections = Box(orientation="v", spacing=14, style_classes=("bt-sections",), children=[self.mine, self.nearby])
+        scroller = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=sections, propagate_height=True)
+        scroller.set_max_content_height(420)
+        super().__init__(**page_kwargs(), children=[Box(orientation="v", spacing=2, children=[self.name, self.detail]), scroller])
         # search only while the page is on screen: mapped when the control center slides to it
-        self.connect("map", lambda *_: bluez.scan(True))
+        self.connect("map", lambda *_: (bluez.scan(True), self.update(self.value)))
         self.connect("unmap", lambda *_: (bluez.scan(False), setattr(self, "open", ""), setattr(self, "arming", "")))
         bluez.subscribe(self.update)
 
     def update(self, value: dict[str, Any]) -> None:
         self.value = value
+        if not self.get_mapped():
+            return  # a scan changes the tree several times a second; map renders
         present, powered = bool(value.get("path")), bool(value.get("powered"))
         paired, nearby = devices(value.get("objects", {}), value.get("path", "")) if powered else ([], [])
         connected = [d for d in paired if d["connected"]]
@@ -72,9 +76,7 @@ class BluetoothPage(Box):
             self.detail.set_text(", ".join(d["name"] for d in connected) if connected else "Bluetooth is on")
         flag(self.name, "dim", not connected)
 
-        self.syncing = True
-        self.switch.set_active(powered)
-        self.syncing = False
+        self.switch.sync(powered)
         self.switch.set_sensitive(present)
         self.searching.set_text("Searching…" if value.get("discovering") else "")
 
@@ -84,9 +86,7 @@ class BluetoothPage(Box):
             self.paired_list.children = [widget for d in paired for widget in self.paired_rows(d)]
             self.nearby_list.children = [self.nearby_row(d) for d in nearby]
         self.paired_list.set_visible(bool(paired))
-        self.paired_list.show_all()
         self.nearby.set_visible(powered)
-        self.nearby.show_all()
         self.nearby_list.set_visible(bool(nearby))
         self.empty.set_visible(not nearby)
         self.hint.set_visible(bool(self.hint.get_text()))
@@ -152,15 +152,14 @@ class BluetoothPage(Box):
         self.update(self.value)
 
     def on_power(self, _switch: Gtk.Switch, active: bool) -> bool:
-        if not self.syncing:
-            say(self.hint, "")
+        say(self.hint, "")
 
-            def done(ok: bool, error: str) -> None:
-                if ok and active and self.get_mapped():
-                    self.bluez.scan(True)  # switched on while the page is open: search right away
-                elif not ok:
-                    say(self.hint, f"Couldn't turn Bluetooth {'on' if active else 'off'}: {error}", True)
-                    self.update(self.value)
+        def done(ok: bool, error: str) -> None:
+            if ok and active and self.get_mapped():
+                self.bluez.scan(True)  # switched on while the page is open: search right away
+            elif not ok:
+                say(self.hint, f"Couldn't turn Bluetooth {'on' if active else 'off'}: {error}", True)
+                self.update(self.value)
 
-            self.bluez.power(active, done)
+        self.bluez.power(active, done)
         return False

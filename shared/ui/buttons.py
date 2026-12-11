@@ -8,26 +8,27 @@ from typing import Any
 from fabric.widgets.button import Button
 from gi.repository import Gdk, GLib, Gtk
 
-from shared.widgets import flag, text
+from shared.widgets import cursor, flag, text
 
 
 def button(label: str, on_clicked: Callable[..., Any], *classes: str, primary: bool = False) -> Button:
     """Dialog/form button; primary = the accent-filled default action."""
-    return Button(label=label, style_classes=("ui-button", *classes, *(("primary",) if primary else ())), on_clicked=on_clicked)
+    return cursor(Button(label=label, style_classes=("ui-button", *classes, *(("primary",) if primary else ())), on_clicked=on_clicked), "pointer")
 
 
-def icon_button(glyph: str, on_clicked: Callable[..., Any] | None, *classes: str, tooltip: str | None = None) -> Button:
-    """Glyph button for the pointer only: it never takes focus, so the keyboard stays where it was."""
+def icon_button(glyph: str, on_clicked: Callable[..., Any] | None, *classes: str, tooltip: str | None = None, focusable: bool = True) -> Button:
+    """Glyph button; focusable by default so keyboard users can reach every action."""
     widget = Button(style_classes=classes, child=text(glyph), tooltip_text=tooltip)
     if on_clicked is not None:  # None: the caller wires the click (Confirm)
         widget.connect("clicked", on_clicked)
-    widget.set_can_focus(False)
-    return widget
+    if not focusable:
+        widget.set_can_focus(False)
+    return cursor(widget, "pointer")
 
 
-def nav_button(glyph: str, on_clicked: Callable[..., Any]) -> Button:
+def nav_button(glyph: str, on_clicked: Callable[..., Any], focusable: bool = True) -> Button:
     """Month arrow."""
-    return icon_button(glyph, on_clicked, "ui-nav", "ui-nav-arrow")
+    return icon_button(glyph, on_clicked, "ui-nav", "ui-nav-arrow", focusable=focusable)
 
 
 class Confirm:

@@ -1,9 +1,7 @@
-"""Monitor discovery: Hyprland IPC under Hyprland, xrandr on X11."""
+"""Monitor discovery over Hyprland IPC."""
 
 from __future__ import annotations
 
-import re
-import subprocess
 from dataclasses import dataclass
 
 from services import hyprland
@@ -18,20 +16,6 @@ class Monitor:
     y: int
 
 
-def parse_monitors(value: str) -> list[Monitor]:
-    monitors = []
-    for line in value.splitlines()[1:]:
-        fields = line.split()
-        if len(fields) < 3:
-            continue
-        match = re.fullmatch(r"(\d+)/\d+x(\d+)/\d+\+(-?\d+)\+(-?\d+)", fields[2])
-        if match:
-            monitors.append(
-                Monitor(fields[1].lstrip("+*"), *(int(part) for part in match.groups()))
-            )
-    return monitors
-
-
 def hyprland_monitors(value: list[dict]) -> list[Monitor]:
     """Logical size (what layer-shell lays out in), so scaled outputs line up with their positions."""
     return [
@@ -41,9 +25,9 @@ def hyprland_monitors(value: list[dict]) -> list[Monitor]:
 
 
 def read_monitors() -> list[Monitor]:
-    if hyprland.ACTIVE:
-        return hyprland_monitors(hyprland.query("monitors") or [])
-    output = subprocess.check_output(
-        ["xrandr", "--listactivemonitors"], text=True, stderr=subprocess.DEVNULL
-    )
-    return parse_monitors(output)
+    return hyprland_monitors(hyprland.query("monitors") or [])
+
+
+def check() -> None:
+    assert hyprland_monitors([{"name": "DP-1", "width": 2560, "height": 1440, "scale": 1.25, "x": 1920, "y": 0},
+                              {"name": "HDMI-A-1", "width": 1920, "height": 1080, "scale": 1, "x": 0, "y": 0, "disabled": True}]) == [Monitor("DP-1", 2048, 1152, 1920, 0)]

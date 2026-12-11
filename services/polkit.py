@@ -33,8 +33,10 @@ INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
 </interface></node>""").interfaces[0]
 
 
-def pick_identity(identities: list[tuple[str, dict[str, Any]]], uid: int) -> tuple[str, dict[str, Any]]:
+def pick_identity(identities: list[tuple[str, dict[str, Any]]], uid: int) -> tuple[str, dict[str, Any]] | None:
     """Our own user when polkit accepts it (admin via wheel), otherwise the first user offered (root)."""
+    if not identities:
+        return None
     users = [item for item in identities if item[0] == "unix-user"]
     return next((item for item in users if item[1]["uid"] == uid), (users or identities)[0])
 
@@ -58,7 +60,11 @@ class Agent:
             # ponytail: one dialog at a time, a concurrent request is denied; queue if that ever bites
             invocation.return_dbus_error("org.freedesktop.PolicyKit1.Error.Failed", "Another authentication is in progress")
             return
-        kind, details = pick_identity(identities, os.getuid())
+        picked = pick_identity(identities, os.getuid())
+        if picked is None:
+            invocation.return_dbus_error("org.freedesktop.PolicyKit1.Error.Failed", "No identities offered")
+            return
+        kind, details = picked
         if kind == "unix-user":
             self.identity = Polkit.UnixUser.new(details["uid"])
             self.name = self.identity.get_name() or str(details["uid"])
@@ -115,3 +121,9 @@ def start(ui: Any) -> Agent | None:
         print(f"polkit agent: {getattr(error, 'message', error)}", file=sys.stderr)
         return None
     return agent
+
+
+def check() -> None:
+    root, me, wheel = ("unix-user", {"uid": 0}), ("unix-user", {"uid": 1000}), ("unix-group", {"gid": 998})
+    assert pick_identity([root, wheel, me], 1000) == me and pick_identity([wheel, root], 1000) == root and pick_identity([wheel], 1000) == wheel
+    assert pick_identity([], 1000) is None

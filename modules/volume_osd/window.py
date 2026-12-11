@@ -12,8 +12,8 @@ from services.system import BacklightState, BatteryState, KeyboardState
 from services.state import JsonState, State
 from shared.constants import CONTENT_GAP
 from shared.ui import Segmented, meter
-from shared.widgets import battery_icon, brightness_icon, flag, text, volume_icon, volume_text
-from shared.window import OverlayWindow
+from shared.widgets import battery_icon, battery_level, brightness_icon, flag, text, volume_icon, volume_text
+from shared.window import OverlayWindow, focused_monitor
 
 
 class VolumeOSD(OverlayWindow):
@@ -38,18 +38,19 @@ class VolumeOSD(OverlayWindow):
         self.phone_row = Box(spacing=8, h_expand=True, children=[self.phone_icon, self.phone_label])
         self.phone = None
         self.layouts = Segmented(tuple(name.upper() for name in KeyboardState.LAYOUTS), "layout-osd-segments")
-        self.layout_row = Box(h_expand=True, style_classes=("layout-osd-row",), children=[self.layouts])
+        self.caps_badge = text("CAPS", "caps", "layout-osd-caps")
+        self.caps_badge.set_no_show_all(True)
+        self.layout_row = Box(spacing=8, h_expand=True, style_classes=("layout-osd-row",), children=[self.layouts, self.caps_badge])
         self.layout = None
         body = Box(style_classes=("volume-osd",), children=[self.volume_row, self.brightness_row, self.power_row, self.phone_row, self.layout_row])
         super().__init__(
             monitor,
             title="fabric-volume-osd",
-            geometry="bottom",
-            margin=f"0px 0px {CONTENT_GAP}px 0px",
+            anchor="bottom",
+            margin=(0, 0, CONTENT_GAP, 0),
             size=(230, 58),
             child=body,
         )
-        self.clip_to(22, body)
         audio.subscribe(self.update)
         keyboard.subscribe(self.update_layout)
         backlight.subscribe(self.update_brightness)
@@ -63,7 +64,7 @@ class VolumeOSD(OverlayWindow):
         self.percent.set_text(volume_text(volume, muted))
         self.scale.set_fraction(min(volume, 100) / 100)
         flag(self.scale, "dim", muted)
-        flag(self.scale, "warn", volume > 100 and not muted)  # boost past 100% (i3 keys cap at 200%)
+        flag(self.scale, "warn", volume > 100 and not muted)  # boost past 100% (the volume keys cap at 200%)
 
     def update_brightness(self, value: int | None) -> None:
         value = value or 0
@@ -79,8 +80,9 @@ class VolumeOSD(OverlayWindow):
         self.power_icon.set_tooltip_text("Charger connected" if plugged else "On battery")
         self.power_percent.set_text(f"{pct}%")
         self.power_scale.set_fraction(pct / 100)
-        flag(self.power_scale, "warn", not plugged and 10 < pct <= 20)
-        flag(self.power_scale, "alert", not plugged and pct <= 10)
+        level = battery_level(pct, draining=not plugged)
+        flag(self.power_scale, "warn", level == "warn")
+        flag(self.power_scale, "alert", level == "alert")
         # like the layout: the first value is the startup state, only a plug or an unplug opens the OSD
         if self.plugged is not None and plugged != self.plugged:
             self.open_temporarily(self.power_row)
@@ -101,8 +103,9 @@ class VolumeOSD(OverlayWindow):
     def update_layout(self, value: dict[str, Any]) -> None:
         layout = value.get("layout")
         self.layouts.select((layout or "").upper(), animate=self.layout is not None)  # the startup state just lands
-        # Caps Lock tints the picked layout cyan (the shell's caps color); the OSD opens on layout switches alone
-        flag(self.layouts, "caps-lock", bool(value.get("caps")))
+        caps = bool(value.get("caps"))
+        flag(self.layouts, "caps-lock", caps)
+        self.caps_badge.set_visible(caps)
         # the first value is the startup state, not a switch
         if self.layout is not None and layout != self.layout:
             self.open_temporarily(self.layout_row)
@@ -112,6 +115,8 @@ class VolumeOSD(OverlayWindow):
         row = row or self.volume_row
         if self.timer:
             GLib.source_remove(self.timer)
+        if target := focused_monitor():
+            self.move_to_monitor(target)
         # only the asked row: show_all() first would size the window to every row side by side
         for other in (self.volume_row, self.brightness_row, self.power_row, self.phone_row, self.layout_row):
             other.show_all() if other is row else other.hide()

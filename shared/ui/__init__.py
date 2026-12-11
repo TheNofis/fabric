@@ -22,7 +22,8 @@ Components:
     nav_button(glyph, on_clicked)        buttons.py  month arrow
     Confirm(button, on_confirm, ...)     buttons.py  destructive click: the first arms, the second acts; 3s or
                                                      leaving disarms
-    switch(on_change, *classes)          controls.py on/off toggle (Gtk.Switch, already shown)
+    switch(on_change, *classes)          controls.py on/off toggle (Gtk.Switch, already shown); sync(active)
+                                                     follows the backend without calling on_change
     slider(*classes, on_change=, ...)    controls.py volume-style Scale; on_change throttled to 50ms while dragging,
                                                      sync(value) follows the backend; flag "dim" when muted
     volume_slider(on_change)             controls.py slider to VOLUME_MAX (boost) with a mark at 100%; flag "warn" past it
@@ -46,7 +47,7 @@ Primitives (text, line, wrapped, say, css, flag, slide) stay in shared/widgets.p
 from shared.ui.buttons import Confirm, button, icon_button, nav_button
 from shared.ui.controls import VOLUME_MAX, Slider, meter, slider, switch, volume_slider
 from shared.ui.labels import amount, big_value, check
-from shared.ui.inputs import HintEntry, password_entry, password_field
+from shared.ui.inputs import HintEntry, input_box, password_entry, password_field
 from shared.ui.layout import detail_row, header, page_kwargs, panel, section, stat_value
 from shared.ui.month import DateHeading, MonthView
 from shared.ui.rows import lift_inner, list_row, row_list
@@ -54,6 +55,6 @@ from shared.ui.segmented import Glider, Segmented
 
 __all__ = [
     "VOLUME_MAX", "Confirm", "DateHeading", "Glider", "HintEntry", "MonthView", "Segmented", "Slider", "amount", "big_value", "button", "check",
-    "detail_row", "header", "icon_button", "lift_inner", "list_row", "meter", "nav_button", "page_kwargs", "panel", "password_entry", "password_field",
+    "detail_row", "header", "icon_button", "input_box", "lift_inner", "list_row", "meter", "nav_button", "page_kwargs", "panel", "password_entry", "password_field",
     "row_list", "section", "slider", "stat_value", "switch", "volume_slider",
 ]

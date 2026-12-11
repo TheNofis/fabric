@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from fabric.widgets.box import Box
+from fabric.widgets.button import Button
 from fabric.widgets.eventbox import EventBox
 from gi.repository import Gtk
 
@@ -14,7 +15,7 @@ from services.monitors import Monitor
 from services.state import State
 from services.system import ClockState
 from shared.ui import amount, big_value, detail_row, header, meter, panel, section, stat_value
-from shared.widgets import css, flag, hover_reveal, slide, stat, text
+from shared.widgets import css, cursor, flag, hover_reveal, slide, stat, text
 from shared.window import BarPanel
 
 SESSION = 5 * 3600
@@ -66,12 +67,15 @@ def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> 
     left = text("", "muted")
     revealer = slide(left, "right")
     slot_stat = stat(ICON, gauge, pct, revealer)
-    widget = hover_reveal(
-        slot_stat,
-        revealer,
-        events=("button-press",),
-        on_button_press_event=lambda *_: claude_panel.toggle_at(slot_stat) or True,
-    )
+    button = cursor(Button(
+        child=slot_stat,
+        style_classes=("bar-slot",),
+        tooltip_text="Claude Usage",
+        on_clicked=lambda *_: claude_panel.toggle_at(slot_stat),
+    ), "pointer")
+    claude_panel.connect("show", lambda *_: flag(button, "open", True))
+    claude_panel.connect("hide", lambda *_: flag(button, "open", False))
+    widget = hover_reveal(button, revealer)
     widget.set_no_show_all(True)  # hidden until the first numbers arrive
 
     def update(*_: Any) -> None:
@@ -79,7 +83,6 @@ def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> 
         widget.set_visible(bool(session))
         if not session:
             return
-        widget.show_all()
         percent, remaining = current(session, clock.value.timestamp())
         gauge.set_fraction(min(percent / 100, 1))
         pct.set_text(f"{percent}%")

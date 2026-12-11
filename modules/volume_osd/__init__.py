@@ -1,5 +1,5 @@
 """On-screen display for volume, brightness, keyboard layout, charger and iPhone link changes.
-The `brightness` action (i3's brightness keys) steps the backlight by 2% and shows it.
+The `brightness` action (the brightness keys, ~/.config/i3/scripts/brightness.sh) steps the backlight by 2% and shows it.
 
 The keys come from the ACPI Video Bus, which never auto-repeats: a held key is a fresh press every
 ~385ms. A press inside that rhythm means "held", and the shell repeats on its own at X's rate
@@ -23,8 +23,11 @@ class VolumeOsd(Module):
     name = "volume_osd"
     action = "show-volume-osd"
 
-    last = 0.0
-    repeat = 0
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.last = 0.0
+        self.repeat = 0
+        self.direction = "+"
 
     def build(self) -> list[VolumeOSD]:
         Application.action("brightness")(self.brightness)
@@ -48,7 +51,9 @@ class VolumeOsd(Module):
 
     def nudge(self) -> bool:
         backlight = self.shell.backlight
-        backlight.set(step(backlight.value, self.direction))
+        target = step(backlight.value, self.direction)
+        if target != backlight.value:
+            backlight.set(target)
         self.windows[0].open_temporarily(self.windows[0].brightness_row)
         if self.repeat and time.monotonic() - self.last < QUIET:
             return True

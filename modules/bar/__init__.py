@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from modules.base import Module
 from modules.bar.window import Bar as BarWindow
+from modules.bar import workspaces as ipc
 from modules.bar.workspaces import Workspaces
 
 
@@ -29,7 +30,11 @@ class Bar(Module):
                 panels["sysmon"].windows[index],
                 panels["claude"].slot(index),
                 panels["control"].windows[index],
-                lambda: getattr(panels.get("notifications"), "hub", None),  # built after the bar
+                getattr(panels.get("notifications"), "hub", None),
             )
             for index, monitor in enumerate(shell.monitors)
         ]
+
+    @staticmethod
+    def check() -> None:
+        ipc.check()

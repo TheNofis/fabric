@@ -11,7 +11,7 @@ from typing import Any
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 from services.tether import code_in
-from shared.constants import RUNTIME
+from services.paths import STATE
 
 
 @dataclass
@@ -31,7 +31,7 @@ class NotificationRecord:
     icon_buttons: bool = False  # action-icons hint: labels are icon names
 
 
-HISTORY_FILE = RUNTIME / "notifications.json"
+HISTORY_FILE = STATE / "notifications.json"
 PIXBUFS = ("icon", "image", "avatar")
 AVATAR = 40
 
@@ -68,7 +68,7 @@ def avatar(notification: Any) -> GdkPixbuf.Pixbuf | None:
         pixbuf = notification.image_pixbuf
     except GLib.Error:
         return None
-    if not pixbuf:
+    if not pixbuf or pixbuf.get_width() <= 0 or pixbuf.get_height() <= 0:
         return None
     width, height = pixbuf.get_width(), pixbuf.get_height()
     scale = AVATAR / min(width, height)
@@ -118,10 +118,21 @@ def from_notification(notification: Any) -> NotificationRecord:
     )
 
 
+_encoded: dict[int, dict[str, str | None]] = {}  # record id -> its pictures as base64 PNG: each is encoded once
+
+
 def save(records: list[NotificationRecord]) -> None:
     # the sender's actions die with this session: restored cards only dismiss
-    data = [{**vars(record), "action": "", "buttons": [], **{key: png(getattr(record, key)) for key in PIXBUFS}} for record in records]
-    HISTORY_FILE.write_text(json.dumps(data))
+    for record in records:
+        if record.id not in _encoded:
+            _encoded[record.id] = {key: png(getattr(record, key)) for key in PIXBUFS}
+    for gone in _encoded.keys() - {record.id for record in records}:
+        del _encoded[gone]
+    data = [{**vars(record), "action": "", "buttons": [], **_encoded[record.id]} for record in records]
+    HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = HISTORY_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data))
+    temp.replace(HISTORY_FILE)
 
 
 def load() -> list[NotificationRecord]:
@@ -130,10 +141,13 @@ def load() -> list[NotificationRecord]:
         data = json.loads(HISTORY_FILE.read_text())
     except (OSError, ValueError):
         return []
+    if not isinstance(data, list):
+        return []
     records = []
     for index, item in enumerate(reversed(data)):
         try:
             records.append(NotificationRecord(**{**item, "id": -1 - index, **{key: unpng(item.get(key)) for key in PIXBUFS}}))
+            _encoded[records[-1].id] = {key: item.get(key) for key in PIXBUFS}
         except (TypeError, ValueError, GLib.Error):  # a record from an older schema
             continue
     return records

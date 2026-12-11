@@ -125,7 +125,7 @@ class Cores(Gtk.DrawingArea):
             label = f"{load:.0f}"
             extents = cr.text_extents(label)
             cr.move_to(index * (column + gap) + (column - extents.x_advance) / 2, (height + extents.height) / 2)
-            dark = load > 55
+            dark = load > 75
             cr.set_source_rgba(*((0.11, 0.11, 0.12, 0.9) if dark else (color.red, color.green, color.blue, 0.75)))
             cr.show_text(label)
         return False
@@ -184,8 +184,6 @@ class SystemMonitorWindow(BarPanel):
             detail_row("Video memory", self.vram, self.vram_meter),
         )
         self.gpu_section.set_no_show_all(True)  # shown once gpu.sh reports a card
-        for bar in (self.gpu_meter, self.vram_meter):
-            bar.show()  # plain Gtk widgets start hidden, and show_all() stops at a no_show_all section
 
         self.disk = big_value()
         self.disk_total = stat_value()
@@ -208,7 +206,7 @@ class SystemMonitorWindow(BarPanel):
     def view(self, step: int) -> None:
         self.system.viewers += step
         if step > 0:
-            self.system.tick()  # the panel-only keys now, not a second later
+            self.system.refresh_details()  # panel-only keys now without disturbing CPU jiffy intervals
             self.update(self.system.value)
 
     def update(self, value: dict[str, Any]) -> None:
@@ -219,6 +217,7 @@ class SystemMonitorWindow(BarPanel):
         flag(self.cpu_temp, "alert", value["temp"] >= HOT)
         self.freq.set_text(f"{value['freq']:.1f} GHz")
         self.load.set_text(f"load {value['load']:.2f}")
+        self.load.set_tooltip_text(f"1-minute load average across {len(value['cores']) or 'CPU'} threads")
         self.graph.queue_draw()
         self.cores.set_loads(value["cores"])
 

@@ -8,9 +8,10 @@ from fabric.widgets.box import Box
 from gi.repository import GLib
 
 from modules.base import Module
+from services import mock
 from services.monitors import Monitor
 from shared.widgets import text
-from shared.window import MonitorWindow
+from shared.window import Centered, MonitorWindow
 
 
 class DesktopClock(Module):
@@ -18,12 +19,14 @@ class DesktopClock(Module):
 
     def build(self) -> list[ClockWindow]:
         windows = [ClockWindow(monitor) for monitor in self.shell.monitors]
+        Centered.watchers.append(lambda active: [w.set_opacity(0.12 if active == w.monitor else 1.0) for w in windows])
         def tick() -> bool:
             for window in windows:
                 window.update()
             # seconds shown, so not the shell's per-minute clock; re-armed on the next second's edge,
             # since a 1000ms timer drifts and now and then skips or repeats a second
-            GLib.timeout_add(1000 - datetime.now().microsecond // 1000, tick)
+            if not mock.ENABLED:
+                GLib.timeout_add(1000 - datetime.now().microsecond // 1000, tick)
             return False
 
         tick()
@@ -34,15 +37,12 @@ class ClockWindow(MonitorWindow):
     def __init__(self, monitor: Monitor):
         self.time = text("", "desktop-clock-time")
         self.date = text("", "desktop-clock-date")
-        # override-redirect so i3 doesn't tile it; lowered on map so windows stay above; clicks reach the root.
-        # Hyprland: a full-output layer surface on the bottom layer (shared/window.py layer_kwargs)
-        super().__init__(monitor, title=f"fabric-desktop-clock-{monitor.name}", type="popup", type_hint="desktop",
-                         layer="bottom", focusable=False, pass_through=True, geometry="top-left",
-                         size=(monitor.width, monitor.height),  # Fabric's X11 geometry has no "center": fill and centre the box
-                         child=Box(orientation="v", h_align="center", v_align="center", style_classes=("desktop-clock",), children=[self.time, self.date]))
-        self.connect("map-event", lambda *_: self.get_window().lower())
+        # an unanchored layer surface is centred on its output; the bottom layer keeps it under every window, and
+        # pass_through lets clicks reach the desktop. Only as big as the clock: the redraw each second stays small
+        super().__init__(monitor, title=f"fabric-desktop-clock-{monitor.name}", layer="bottom", anchor="", pass_through=True,
+                         child=Box(orientation="v", style_classes=("desktop-clock",), children=[self.time, self.date]))
 
     def update(self) -> None:
-        now = datetime.now()
+        now = mock.now()
         self.time.set_label(now.strftime("%H:%M:%S"))
         self.date.set_label(now.strftime("%A %-d %B"))

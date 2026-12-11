@@ -6,8 +6,6 @@ python=${FABRIC_PYTHON:-"$HOME/.config/fabric/.venv/bin/python"}
 
 [ -x "$python" ] || { echo "Fabric Python not found: $python" >&2; exit 1; }
 
-pkill -u "$(id -u)" -x polybar 2>/dev/null || true
-
 # Stop the previous instance by command line (a pidfile can point at a reused PID)
 # and wait for it: it owns the fabric-shell D-Bus name and kills its script groups on exit.
 pattern="$root/config.py"
@@ -22,14 +20,10 @@ grep -lsxz 'FABRIC_SCRIPT=1' /proc/[0-9]*/environ | cut -d/ -f3 | xargs -r kill 
 # bridges Bluetooth sources (iPhone over AVRCP) onto MPRIS for the music popup
 pgrep -u "$(id -u)" -x mpris-proxy >/dev/null || setsid -f mpris-proxy >/dev/null 2>&1
 
-# Hyprland: native layer-shell windows (shared/window.py); i3: X11
-if [ -n "${HYPRLAND_INSTANCE_SIGNATURE-}" ]; then
-  export GDK_BACKEND=wayland
-else
-  export GDK_BACKEND=x11
-fi
+# native layer-shell windows under Hyprland (shared/window.py)
+export GDK_BACKEND=wayland
 # the terminal wears the shell's material: st's background and alpha come from styles/tokens.css,
-# the one place colours are defined (new st windows read them from the X resource database)
+# the one place colours are defined (st runs on XWayland: new windows read them from the X resource database)
 tokens="$root/styles/tokens.css"
 glass=$(sed -n 's/^@define-color glass \(#[0-9A-Fa-f]\{6\}\);.*/\1/p' "$tokens")
 surface=$(sed -n 's/^@define-color surface alpha(@glass, \([0-9.]*\));.*/\1/p' "$tokens")

@@ -14,20 +14,18 @@ from __future__ import annotations
 from typing import Any
 
 from fabric.widgets.box import Box
-from gi.repository import GLib, Gtk
+from gi.repository import Gtk
 
-from services import mock
 from services.state import State
 from services.tether import Tether, link
-from shared.constants import SCRIPTS
 from shared.ui import big_value, detail_row, header, meter, page_kwargs, stat_value, switch
-from shared.widgets import capture, flag, line, say, text
+from shared.widgets import battery_level, flag, line, say, text
 
 STATE = {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}
 DETAIL = {
     "connecting": "Looking for your iPhone",
     "off": "Turn on to link your iPhone",
-    "away": "Tether isn't running",
+    "away": "Phone bridge service is off",
 }
 # what the phone shares through tetherd, by the bt_connection_changed field that says it is open
 PROFILES = (("󰍡", "Messages", "map_open"), ("󰛋", "Contacts", "pbap_open"), ("󰂚", "Notifications", "ancs_ready"))
@@ -37,7 +35,6 @@ CARRIED = {"Wi-Fi": "Through its Wi-Fi", "Bluetooth": "Through Bluetooth · slow
 class PhonePage(Box):
     def __init__(self, tether: Tether, route: State):
         self.tether = tether
-        self.syncing = False
         self.route: dict[str, Any] = {}
         self.joining = False  # hotspot.sh on still running: Bluetooth up, Wi-Fi being tried
         self.refused = False  # the last join failed at Bluetooth: the phone isn't sharing
@@ -47,7 +44,6 @@ class PhonePage(Box):
         self.switch = switch(self.on_switch)
         self.charge = stat_value()
         self.charge_meter = meter("thin")
-        self.charge_meter.show()  # plain Gtk widget; show_all() stops at the no_show_all section above it
         self.battery = detail_row("Battery", self.charge, self.charge_meter)
 
         self.net_switch = switch(self.on_internet)
@@ -93,20 +89,19 @@ class PhonePage(Box):
         self.state.set_text(STATE[state])
         flag(self.state, "dim", not connected)
         self.detail.set_text(f"{value.get('name') or 'iPhone'} · Bluetooth" if connected else DETAIL[state])
-        self.syncing = True
-        self.switch.set_active(state in ("connected", "connecting"))
-        self.syncing = False
+        self.switch.sync(state in ("connected", "connecting"))
         self.switch.set_sensitive(state != "away")
         self.switch.set_tooltip_text("Disconnect, audio too" if self.switch.get_active() else "Connect to the iPhone")
 
-        # the bar's battery rule: orange at 20%, red at 10%
+        # the bar's battery rule (battery_level): orange at 20%, red at 10%
         battery = value.get("battery")
         if battery is not None:
+            level = battery_level(battery)
             self.charge.set_text(f"{battery}%")
             self.charge_meter.set_fraction(battery / 100)
-            flag(self.charge_meter, "warn", 10 < battery <= 20)
-            flag(self.charge_meter, "alert", battery <= 10)
-            flag(self.charge, "alert", battery <= 10)
+            flag(self.charge_meter, "warn", level == "warn")
+            flag(self.charge_meter, "alert", level == "alert")
+            flag(self.charge, "alert", level == "alert")
         self.battery.set_visible(connected and battery is not None)
 
         self.update_internet()
@@ -144,9 +139,7 @@ class PhonePage(Box):
         self.net_detail.set_tooltip_text(
             "Its hotspot's Wi-Fi is out of reach: no saved password, or a 5 GHz channel this computer's Wi-Fi region blocks"
             if on and kind == "Bluetooth" and not self.joining else None)
-        self.syncing = True
-        self.net_switch.set_active(on or self.joining)
-        self.syncing = False
+        self.net_switch.sync(on or self.joining)
         linked = link(self.tether.value) == "connected"
         self.net_switch.set_sensitive(on or linked)  # joining needs the Bluetooth link; leaving doesn't
         self.internet.set_visible(on or linked)
@@ -154,22 +147,15 @@ class PhonePage(Box):
             self.internet.show_all()
 
     def on_internet(self, _switch: Gtk.Switch, active: bool) -> bool:
-        if self.syncing:
-            return False
         self.joining, self.refused = active, False
         self.update_internet()
 
-        def done(ok: bool, *_: str) -> None:
+        def done(ok: bool) -> None:
             self.joining = False
             self.refused = active and not ok
             self.update_internet()
 
-        if mock.ENABLED:
-            GLib.timeout_add(600, lambda: done(True) or False)
-            return False
-        # ponytail: the hotspot's SSID is taken to be the phone's name, iOS's default; a renamed alias breaks Wi-Fi, Bluetooth still joins
-        args = [str(SCRIPTS / "hotspot.sh"), "on" if active else "off", getattr(self.tether, "address", ""), str(self.tether.value.get("name") or "iPhone")]
-        capture(args, done)
+        self.tether.set_hotspot(active, done)
         return False
 
     def update_audio(self, value: dict[str, Any]) -> None:
@@ -190,6 +176,5 @@ class PhonePage(Box):
         self.audio.set_tooltip_text(f"{player['title']} — {player['artist']}" if player and player["artist"] else None)
 
     def on_switch(self, _switch: Gtk.Switch, active: bool) -> bool:
-        if not self.syncing:
-            self.tether.set_enabled(active)
+        self.tether.set_enabled(active)
         return False

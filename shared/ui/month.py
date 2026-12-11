@@ -11,7 +11,7 @@ from fabric.widgets.button import Button
 from gi.repository import Gtk
 
 from shared.ui.buttons import nav_button
-from shared.widgets import flag, text
+from shared.widgets import cursor, flag, text
 
 Cell = tuple[Gtk.Button, Gtk.Label]
 MONDAY = date(2024, 1, 1)
@@ -26,7 +26,6 @@ def grid_days(month: date) -> list[date]:
     """Six Monday-first weeks covering the month, so the panel never changes height."""
     first = month - timedelta(days=month.weekday())
     return [first + timedelta(days=i) for i in range(42)]
-
 
 
 class MonthPages(Gtk.Stack):
@@ -59,16 +58,19 @@ class MonthView(Box):
     grid. The module owns the month: render() paints it, on_shift(±1) asks for the next or previous
     one, on_pick(day) reports a clicked cell."""
 
-    def __init__(self, on_back: Callable[[], Any], on_shift: Callable[[int], Any], on_pick: Callable[[date], Any]):
+    def __init__(self, on_back: Callable[[], Any], on_shift: Callable[[int], Any], on_pick: Callable[[date], Any], focusable: bool = True):
         self.days: list[date] = []
         self.title = text("", "ui-month-title", xalign=0)
-        self.back = Button(style_classes=("ui-nav", "ui-month-back"), child=self.title, on_clicked=lambda *_: on_back())
+        self.back = cursor(Button(style_classes=("ui-nav", "ui-month-back"), child=self.title, on_clicked=lambda *_: on_back()), "pointer")
+        if not focusable:
+            self.back.set_can_focus(False)
 
         def make_cell(index: int) -> Cell:
             number = text("", "ui-day-num")
-            cell = Button(style_classes=("ui-day-cell",), h_align="center", child=Box(orientation="v", children=[number, text("•", "ui-day-dot")]),
-                          on_clicked=lambda *_: on_pick(self.days[index]))
-            cell.set_can_focus(False)  # the keyboard stays where it was (Dayline's entry)
+            cell = cursor(Button(style_classes=("ui-day-cell",), h_align="center", child=Box(orientation="v", children=[number, text("•", "ui-day-dot")]),
+                                 on_clicked=lambda *_: on_pick(self.days[index])), "pointer")
+            if not focusable:
+                cell.set_can_focus(False)
             return cell, number
 
         self.pages = MonthPages(make_cell)
@@ -76,7 +78,7 @@ class MonthView(Box):
         for column in range(7):
             heads.attach(text((MONDAY + timedelta(days=column)).strftime("%a")[:2], "ui-month-head"), column, 0, 1, 1)
         super().__init__(orientation="v", spacing=6, children=[
-            Box(children=[self.back, Box(h_expand=True), nav_button("\uf053", lambda *_: on_shift(-1)), nav_button("\uf054", lambda *_: on_shift(1))]),
+            Box(children=[self.back, Box(h_expand=True), nav_button("\uf053", lambda *_: on_shift(-1), focusable=focusable), nav_button("\uf054", lambda *_: on_shift(1), focusable=focusable)]),
             Box(orientation="v", children=[heads, self.pages]),
         ])
 
@@ -87,6 +89,7 @@ class MonthView(Box):
         self.days = days
         self.title.set_markup(f'{month:%B} <span fgalpha="64%">{month.year}</span>')
         flag(self.back, "away", away)
+        self.back.set_sensitive(away)
 
         def fill(cells: list[Cell]) -> None:
             for (cell, number), day in zip(cells, days):
@@ -114,9 +117,8 @@ class DateHeading(Box):
         self.detail.set_text(detail)
 
 
-if __name__ == "__main__":
+def check() -> None:
     assert month_start(date(2026, 12, 15), 1) == date(2027, 1, 1)
     assert month_start(date(2026, 1, 31), -1) == date(2025, 12, 1)
     days = grid_days(date(2026, 9, 1))
     assert days[0] == date(2026, 8, 31) and days[0].weekday() == 0 and len(days) == 42
-    print("month: ok")

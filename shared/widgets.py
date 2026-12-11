@@ -1,69 +1,126 @@
-"""Small widget helpers and commands reused across modules."""
+"""Small widget helpers reused across modules: labels, flags, glyphs, dates, hover reveal.
+Commands: services/proc.py (processes), services/audio.py (volume)."""
 
 from __future__ import annotations
 
-import sys
-from collections.abc import Callable
-from datetime import date, datetime
-from typing import Any
+from datetime import date, datetime, timedelta
+from typing import Any, TypeVar
 
 from fabric.widgets.box import Box
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.label import Label
 from fabric.widgets.revealer import Revealer
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
-from services import hyprland, mock
+W = TypeVar("W", bound=Gtk.Widget)
 
-
-def run(*args: str) -> None:
-    if mock.ENABLED:
-        return
-    # GLib double-forks without DO_NOT_REAP_CHILD, so no zombies are left behind.
-    try:
-        GLib.spawn_async(
-            list(args),
-            flags=GLib.SpawnFlags.SEARCH_PATH
-            | GLib.SpawnFlags.STDOUT_TO_DEV_NULL
-            | GLib.SpawnFlags.STDERR_TO_DEV_NULL,
-            # PyGObject's override adds CHILD_INHERITS_* unless these are truthy,
-            # which clashes with *_TO_DEV_NULL and fails an assertion.
-            standard_output=True,
-            standard_error=True,
-        )
-    except GLib.Error as error:
-        print(f"run {args[0]}: {error.message}", file=sys.stderr)
+_CURSOR_FALLBACKS: dict[str, tuple[str, ...]] = {
+    "pointer": ("pointer", "hand2"),
+    "text": ("text", "xterm"),
+    "grab": ("grab", "hand1", "pointer"),
+    "grabbing": ("grabbing", "closedhand", "fleur", "pointer"),
+    "default": ("default", "left_ptr"),
+}
+_CURSORS: dict[tuple[Gdk.Display, str], Gdk.Cursor | None] = {}
 
 
-def capture(args: list[str], done: Callable[[bool, str, str], Any]) -> None:
-    """Run a command without blocking the loop; done(ok, stdout, stderr), (False, "", "") if it can't start."""
-    try:
-        process = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
-    except GLib.Error:
-        done(False, "", "")
-        return
-
-    def finish(process: Gio.Subprocess, result: Gio.AsyncResult) -> None:
-        try:
-            _, out, err = process.communicate_utf8_finish(result)
-        except GLib.Error:
-            out = err = ""
-        done(process.get_successful(), out or "", err or "")
-
-    process.communicate_utf8_async(None, None, finish)
+def gdk_cursor(display: Gdk.Display | None, name: str) -> Gdk.Cursor | None:
+    if display is None:
+        return None
+    key = (display, name)
+    if key not in _CURSORS:
+        found = None
+        for candidate in _CURSOR_FALLBACKS.get(name, (name,)):
+            found = Gdk.Cursor.new_from_name(display, candidate)
+            if found is not None:
+                break
+        _CURSORS[key] = found
+    return _CURSORS[key]
 
 
-def copy_text(value: str) -> None:
-    if mock.ENABLED:
-        return
-    if hyprland.ACTIVE:
-        # a layer surface rarely holds the keyboard serial GTK needs to own the Wayland selection; wl-copy does
-        try:
-            Gio.Subprocess.new(["wl-copy", "--", value], Gio.SubprocessFlags.NONE)
-        except GLib.Error as error:
-            print(f"copy: {error.message}", file=sys.stderr)
-        return
-    Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(value, -1)
+def cursor(widget: W, name: str = "pointer", *, active: str | None = None, when: Gtk.Widget | None = None) -> W:
+    """Attach a Gdk.Cursor to an interactive widget; insensitive widgets fall back to default."""
+    widget._cursor_name = name  # type: ignore[attr-defined]
+    source = when or widget
+    state: dict[str, Any] = {"window": None, "inside": False, "dragging": False}
+
+    def enabled() -> bool:
+        return widget.is_sensitive() and source.is_sensitive()
+
+    def pick_cursor(target: Gdk.Window) -> Gdk.Cursor | None:
+        if not enabled():
+            return None
+        chosen = active if active and state["dragging"] else name
+        return gdk_cursor(target.get_display(), chosen)
+
+    if isinstance(widget, Gtk.Button) or widget.get_has_window():
+        def own_window() -> Gdk.Window | None:
+            return widget.get_event_window() if isinstance(widget, Gtk.Button) else widget.get_window()
+
+        def apply(*_: Any) -> None:
+            if window := own_window():
+                window.set_cursor(pick_cursor(window))
+
+        widget.connect("realize", apply)
+        widget.connect("state-flags-changed", apply)
+        if source is not widget:
+            source.connect("state-flags-changed", apply)
+        if active:
+            widget.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+            widget.connect("button-press-event", lambda _w, e: (e.button == 1 and (state.__setitem__("dragging", True) or apply())) or False)
+            widget.connect("button-release-event", lambda _w, e: (e.button == 1 and (state.__setitem__("dragging", False) or apply())) or False)
+        if widget.get_realized():
+            apply()
+        return widget
+
+    mask = Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+    if active:
+        mask |= Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+    widget.add_events(mask)
+
+    def refresh_private() -> None:
+        if window := state["window"]:
+            window.set_cursor(pick_cursor(window) if (state["inside"] or state["dragging"]) else None)
+
+    def on_enter(_w: Gtk.Widget, event: Gdk.EventCrossing) -> bool:
+        state["window"] = event.window
+        state["inside"] = True
+        refresh_private()
+        return False
+
+    def on_leave(_w: Gtk.Widget, event: Gdk.EventCrossing) -> bool:
+        if event.detail != Gdk.NotifyType.INFERIOR:
+            state["inside"] = False
+            if not state["dragging"]:
+                if window := state["window"]:
+                    window.set_cursor(None)
+                state["window"] = None
+        return False
+
+    widget.connect("enter-notify-event", on_enter)
+    widget.connect("leave-notify-event", on_leave)
+    widget.connect("state-flags-changed", lambda *_: refresh_private())
+    if source is not widget:
+        source.connect("state-flags-changed", lambda *_: refresh_private())
+    if active:
+        def on_press(_w: Gtk.Widget, event: Gdk.EventButton) -> bool:
+            if event.button == 1 and enabled():
+                state["window"] = event.window
+                state["dragging"] = True
+                refresh_private()
+            return False
+
+        def on_release(_w: Gtk.Widget, event: Gdk.EventButton) -> bool:
+            if event.button == 1:
+                state["dragging"] = False
+                refresh_private()
+                if not state["inside"]:
+                    state["window"] = None
+            return False
+
+        widget.connect("button-press-event", on_press)
+        widget.connect("button-release-event", on_release)
+    return widget
 
 
 def scroll_up(event: Gdk.EventScroll) -> bool:
@@ -128,6 +185,12 @@ def short_time(timestamp: float, today: datetime) -> str:
     return f"{moment:%a}" if days < 7 else f"{moment.day} {moment:%b}" if moment.year == today.year else f"{moment.day} {moment:%b %Y}"
 
 
+def relative(day: date, today: date) -> str:
+    """Today, Tomorrow, Yesterday, In 3 days, 4 days ago."""
+    delta = (day - today).days
+    return {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get(delta) or (f"In {delta} days" if delta > 0 else f"{-delta} days ago")
+
+
 def day_label(day: date, today: date) -> str:
     """Section heading: Today, Yesterday, Monday, Tuesday, 8 September, 8 September 2025."""
     days = (today - day).days
@@ -136,15 +199,6 @@ def day_label(day: date, today: date) -> str:
     if days == 1:
         return "Yesterday"
     return f"{day:%A}" if days < 7 else f"{day:%A}, {day.day} {day:%B}" + ("" if day.year == today.year else f" {day.year}")
-
-
-def set_volume(value: str) -> None:
-    """The default output's volume: "40%" or a step "5%+"; capped at 200% like ~/.config/i3/scripts/volume.sh."""
-    run("wpctl", "set-volume", "-l", "2", "@DEFAULT_AUDIO_SINK@", value)
-
-
-def toggle_mute(*_: Any) -> None:
-    run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
 
 
 def volume_icon(volume: int, muted: bool) -> str:
@@ -168,6 +222,11 @@ def brightness_icon(brightness: int) -> str:
 
 def battery_icon(percent: int, charging: bool) -> str:
     return "󰂄" if charging else ("󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹")[min(max(percent, 0) // 10, 10)]
+
+
+def battery_level(percent: int, draining: bool = True) -> str:
+    """The one battery rule (bar, OSD, iPhone): "alert" at 10% or less, "warn" up to 20%, while it drains."""
+    return "" if not draining else "alert" if percent <= 10 else "warn" if percent <= 20 else ""
 
 
 def volume_text(volume: int, muted: bool) -> str:
@@ -204,13 +263,15 @@ def hover_reveal(child: Gtk.Widget, revealer: Revealer, **kwargs: Any) -> EventB
         pending["source"] = GLib.timeout_add(200, close)
         return False
 
-    return EventBox(
+    box = EventBox(
         events=events,
         child=child,
         on_enter_notify_event=on_enter,
         on_leave_notify_event=on_leave,
         **kwargs,
     )
+    box.connect("destroy", lambda *_: cancel())
+    return box
 
 
 def slide(child: Gtk.Widget, direction: str) -> Revealer:
@@ -227,3 +288,16 @@ def stat(icon: str, *children: Gtk.Widget) -> Box:
 
 def island(*children: Gtk.Widget, classes: tuple[str, ...] = ()) -> Box:
     return Box(spacing=18, style_classes=("island", *classes), children=children)
+
+
+def check() -> None:
+    today = datetime(2026, 10, 8, 21, 0)
+    stamps = [today.replace(hour=9), today - timedelta(days=1), today - timedelta(days=3), today - timedelta(days=30), today - timedelta(days=400)]
+    assert [short_time(s.timestamp(), today) for s in stamps] == ["09:00", "Yesterday", "Mon", "8 Sep", "3 Sep 2025"]
+    assert [day_label(s.date(), today.date()) for s in stamps[:4]] == ["Today", "Yesterday", "Monday", "Tuesday, 8 September"]
+    day = today.date()
+    assert [relative(day + timedelta(days=d), day) for d in (0, 1, -1, 3, -4)] == ["Today", "Tomorrow", "Yesterday", "In 3 days", "4 days ago"]
+    assert [volume_icon(v, m) for v, m in ((50, True), (10, False), (50, False), (90, False))] == ["󰖁", "󰕿", "󰖀", "󰕾"]
+    assert [network_icon({"kind": kind, "hotspot": hotspot}) for kind, hotspot in (("", False), ("Wi-Fi", False), ("Bluetooth", True), ("Ethernet", False))] == [
+        "󰖪", "󰖩", "\U000F0002", "󰈀"]
+    assert [battery_level(p) for p in (5, 10, 15, 20, 21)] == ["alert", "alert", "warn", "warn", ""] and battery_level(5, draining=False) == ""

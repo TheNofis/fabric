@@ -1,7 +1,6 @@
-/* Messages (Super+T): Dayline's glass and type, one column that pushes. Accent marks only unread
-   state and the send action; people are neutral discs with initials, never a color each. The
-   transcript is iMessage's: your words in accent bubbles on the right, theirs in quiet ones on the
-   left, a meta line (time, and who for them) opening each run. */
+/* Messages (Super+T): Dayline's glass and type, one column that pushes. Accent marks unread state
+   and the send action; initials discs carry six subdued Graphite tints so threads separate at a
+   glance without competing with message text. */
 .messages {
   border-radius: 20px;
   color: @fg;
@@ -31,12 +30,12 @@
 .msg-search-entry, .msg-reply-entry { color: @fg; caret-color: @accent; font-size: 13px; }
 .msg-search-entry selection, .msg-reply-entry selection, .msg-text selection { background-color: alpha(@accent, 0.45); color: @fg; }
 .msg-reply-entry:disabled { color: alpha(@fg, 0.40); }
-.msg-send { min-width: 28px; min-height: 28px; border-radius: 999px; color: alpha(@fg, 0.40); background-color: alpha(@fg, 0.08);
+.msg-send { min-width: 28px; min-height: 28px; border-radius: 999px; color: @hint; background-color: alpha(@fg, 0.08);
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-send label { font-size: 15px; }
 .msg-send.ready { color: white; background-color: @accent_fill; }
-.msg-send.ready:hover { background-color: @accent; }
-.msg-send:active { background-color: shade(@accent_fill, 0.85); }
+.msg-send.ready:hover { background-color: @accent_fill_hover; }
+.msg-send.ready:active { background-color: shade(@accent_fill, 0.85); }
 
 /* conversation rows: the selected one rides the gliding thumb, like the launcher */
 /* rows bleed 8px past the text column; the scrollbar runs in the 12px gutter beyond them */
@@ -61,7 +60,7 @@
 .msg-time { color: @muted; font-size: 11px; }
 .msg-preview { color: @muted; font-size: 12px; }
 .msg-row.unread .msg-name { font-weight: 600; }
-.msg-row.unread .msg-time { color: @accent; font-weight: 600; }
+.msg-row.unread .msg-time { color: @accent_text; font-weight: 600; }
 .msg-row.unread .msg-preview { color: alpha(@fg, 0.80); }
 .msg-row.contact .msg-preview { font-size: 11px; }
 .msg-unread { min-width: 18px; min-height: 18px; padding: 0 5px; border-radius: 999px; background-color: @accent_fill; color: white; font-size: 10px; font-weight: 600; }
@@ -97,7 +96,9 @@
 .msg-retry { padding: 0 9px; border-radius: 999px; color: @fg; background-color: alpha(@critical, 0.18); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-retry label { font-size: 11px; font-weight: 600; }
 .msg-retry:hover { background-color: alpha(@critical, 0.30); }
-.msg-earlier { margin: 8px 0 0; padding: 4px 12px; border-radius: 999px; color: @muted; background-color: alpha(@fg, 0.06); }
+.msg-retry:active { background-color: alpha(@critical, 0.42); }
+.msg-earlier { margin: 8px 0 0; padding: 4px 12px; border-radius: 999px; color: @muted; background-color: alpha(@fg, 0.06); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-earlier label { font-size: 11px; font-weight: 500; }
 .msg-earlier:hover { color: @fg; background-color: alpha(@fg, 0.12); }
+.msg-earlier:active { background-color: alpha(black, 0.25); }
 .msg-readonly { color: @muted; font-size: 12px; padding: 10px 12px; border-radius: 12px; background-color: alpha(@fg, 0.05); }

@@ -22,9 +22,11 @@ from modules.messages.format import phone, search
 from services import mock
 from services.monitors import Monitor
 from services.tether import Message, Tether, Thread, code_in, initials
-from shared.ui import Glider, HintEntry, icon_button, lift_inner
-from shared.widgets import copy_text, day_label, flag, line, short_time, text, wrapped
-from shared.window import FocusPopup
+from shared.constants import CONTENT_GAP
+from shared.ui import Glider, HintEntry, icon_button, input_box, lift_inner
+from services.proc import copy_text
+from shared.widgets import cursor, day_label, flag, line, short_time, text, wrapped
+from shared.window import FocusPopup, focused_monitor
 
 RUN_GAP = 5 * 60  # messages closer than this, same side, read as one run under one meta line
 SHOWN = 120  # a long history opens on its latest messages; "Earlier messages" shows the rest
@@ -74,7 +76,7 @@ class MessagesWindow(FocusPopup):
         self.list_caption = text("", "msg-caption", "msg-inset", xalign=0)
         list_page = Box(orientation="v", spacing=12, style_classes=("msg-page",), children=[
             Box(spacing=8, style_classes=("msg-inset",), children=[text("Messages", "msg-title", xalign=0), Box(h_expand=True), self.status, compose]),
-            Box(spacing=8, style_classes=("ui-input", "msg-inset"), children=[text("󰍉", "msg-field-icon"), search]),
+            input_box(Box(spacing=8, children=[text("󰍉", "msg-field-icon"), search]), self.search, classes=("ui-input", "msg-inset")),
             self.list_scroll,
             self.list_caption,
         ])
@@ -96,7 +98,7 @@ class MessagesWindow(FocusPopup):
         self.reply.connect("changed", lambda *_: self.on_reply_typing())
         self.reply.connect("activate", lambda *_: self.send())
         self.send_button = icon_button("󰁝", lambda *_: self.send(), "msg-send", tooltip="Send · Enter")
-        self.composer = Box(spacing=8, style_classes=("ui-input", "msg-composer"), children=[reply, self.send_button])
+        self.composer = input_box(Box(spacing=8, children=[reply, self.send_button]), self.reply, classes=("ui-input", "msg-composer"))
         self.readonly = text("", "msg-readonly", xalign=0)
         self.readonly.set_line_wrap(True)
         self.thread_caption = text("", "msg-caption", xalign=0)
@@ -113,12 +115,22 @@ class MessagesWindow(FocusPopup):
         self.pages.set_vexpand(True)  # fills the fixed panel, so the captions stay at the bottom
         self.pages.add_named(list_page, "list")
         self.pages.add_named(thread_page, "thread")
-        panel = Box(orientation="v", style_classes=("messages",), children=[self.pages])
-        panel.set_size_request(480, 680)  # fixed: pushing a conversation never resizes the window
-        super().__init__(monitor, "fabric-messages", "t", panel, drop=6)
+        self.panel = panel = Box(orientation="v", style_classes=("messages",), children=[self.pages])
+        self._fit(monitor)
+        super().__init__(monitor, "fabric-messages", panel, drop=6)
         self.connect("show", lambda *_: self.on_open())
         tether.subscribe(lambda *_: self.on_tether())
         tether.changed.append(self.reload_thread)
+
+    def _fit(self, monitor: Monitor) -> None:
+        width = min(480, monitor.width - CONTENT_GAP * 2)
+        height = min(680, monitor.height - monitor.height // 6 - CONTENT_GAP)
+        self.panel.set_size_request(width, height)  # fixed per output: pushing a conversation never resizes the window
+
+    def move_to_monitor(self, monitor: Monitor | None) -> None:
+        super().move_to_monitor(monitor)
+        if monitor is not None:
+            self._fit(monitor)
 
     # opening
 
@@ -137,6 +149,8 @@ class MessagesWindow(FocusPopup):
         """From a notification's Reply: that sender's conversation, or the list searched for them."""
         match = next((thread for thread in self.tether.value["threads"] if thread.name == name or thread.address == name), None)
         if not self.get_visible():
+            if target := focused_monitor():
+                self.move_to_monitor(target)
             self.show_all()
         if match:
             self.open_thread(match.id, match.name, match.repliable)
@@ -166,6 +180,15 @@ class MessagesWindow(FocusPopup):
         if on_thread and (event.keyval == Gdk.KEY_Escape or (event.keyval == Gdk.KEY_Left and event.state & Gdk.ModifierType.MOD1_MASK)):
             self.close_thread()
             return True
+        if on_thread:
+            scroll_step = {Gdk.KEY_Page_Up: -1, Gdk.KEY_Page_Down: 1}.get(event.keyval)
+            if scroll_step is None and event.state & Gdk.ModifierType.MOD1_MASK:
+                scroll_step = {Gdk.KEY_Up: -0.3, Gdk.KEY_Down: 0.3}.get(event.keyval)
+            if scroll_step is not None:
+                adj = self.thread_scroll.get_vadjustment()
+                target = max(adj.get_lower(), min(adj.get_upper() - adj.get_page_size(), adj.get_value() + scroll_step * adj.get_page_size() * 0.8))
+                adj.set_value(target)
+                return True
         if not on_thread:
             if event.keyval == Gdk.KEY_Escape and self.search.get_text():
                 self.search.set_text("")
@@ -230,7 +253,7 @@ class MessagesWindow(FocusPopup):
         if self.search.get_text().strip():
             title, hint = "No matches", "Type a full number to start a new conversation"
         elif not state["daemon"]:
-            title, hint = "tetherd isn't running", "systemctl --user start tetherd"
+            title, hint = "Phone link unavailable", "Start the iPhone bridge service to sync texts"
         elif not state["loaded"]:
             title, hint = "Loading conversations…", ""
         else:
@@ -259,10 +282,9 @@ class MessagesWindow(FocusPopup):
                              Box(spacing=8, children=[preview, Box(valign="center", children=end)]),
                          ]),
                      ]))
-        row.set_can_focus(False)
         flag(row, "unread", thread.unread > 0)
         lift_inner(row)
-        return row
+        return cursor(row, "pointer")
 
     def contact_row(self, name: str, address: str) -> Button:
         shown = name or phone(address[4:])
@@ -274,8 +296,7 @@ class MessagesWindow(FocusPopup):
                              *([line(phone(address[4:]), "msg-preview")] if name else [line("New message", "msg-preview")]),
                          ]),
                      ]))
-        row.set_can_focus(False)
-        return row
+        return cursor(row, "pointer")
 
     def mark_cursor(self) -> None:
         for index, row in enumerate(self.row_widgets):
@@ -293,8 +314,12 @@ class MessagesWindow(FocusPopup):
 
     def render_status(self) -> None:
         state = self.tether.value
-        self.status.set_text("" if state["online"] else "iPhone offline" if state["daemon"] else "tetherd off")
-        self.status.set_tooltip_text(None if state["online"] else "Saved messages only; replies wait for the iPhone link")
+        self.status.set_text("" if state["online"] else "iPhone offline" if state["daemon"] else "Bridge off")
+        self.status.set_tooltip_text(
+            None if state["online"]
+            else "Saved messages only; replies wait for the iPhone link" if state["daemon"]
+            else "Phone bridge service is stopped (systemctl --user start tetherd)"
+        )
         flag(self.status, "offline", not state["online"])
 
     def render_caption(self) -> None:
@@ -332,10 +357,9 @@ class MessagesWindow(FocusPopup):
         return False
 
     def code_chip(self, code: str) -> Button:
-        """A one-time code in a text: click copies it."""
-        chip = Button(style_classes=("msg-code",), child=Box(spacing=5, children=[text("󰆏"), text(code)]),
-                      tooltip_text="Copy code", on_clicked=lambda *_: self.copy(code))
-        chip.set_can_focus(False)
+        """A one-time code in a text: click or Enter copies it."""
+        chip = cursor(Button(style_classes=("msg-code",), child=Box(spacing=5, children=[text("󰆏"), text(code)]),
+                             tooltip_text="Copy code", on_clicked=lambda *_: self.copy(code)), "pointer")
         return chip
 
     def copy(self, code: str) -> None:
@@ -460,7 +484,9 @@ class MessagesWindow(FocusPopup):
         self.on_reply_typing()
 
     def on_reply_typing(self) -> None:
-        flag(self.send_button, "ready", bool(self.reply.get_text().strip()))
+        can_send = bool(self.reply.get_text().strip()) and self.reply.is_sensitive()
+        flag(self.send_button, "ready", can_send)
+        self.send_button.set_sensitive(can_send)
         self.render_thread_caption()
 
     def render_thread_caption(self) -> None:

@@ -1,8 +1,9 @@
-/* Big wallpaper clock: plain white text, no glass (it sits on the wallpaper, not over windows). */
+/* Big wallpaper clock: quiet Inter Light text on the wallpaper; dims when a centered popup opens over it. */
 .desktop-clock-time, .desktop-clock-date {
-  font-family: "JetBrainsMono Nerd Font Mono";
-  font-weight: 600;
-  color: white;
+  font-family: "Inter Variable", sans-serif;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  color: alpha(white, 0.82);
 }
 .desktop-clock-time { font-size: 160px; }
 .desktop-clock-date { font-size: 40px; margin-top: 160px; }  /* the blank line conky had between them */

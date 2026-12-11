@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import ctypes
-import ctypes.util
 import fcntl
 import os
 import socket
@@ -20,7 +18,7 @@ from gi.repository import GLib, GUdev
 
 from services.state import PollingState, State
 from services import hyprland, mock
-from shared.widgets import capture, run
+from services.proc import capture, run
 
 
 class ClockState(PollingState):
@@ -72,7 +70,7 @@ class SystemState(PollingState):
     def memory() -> dict[str, int]:
         return {
             key.rstrip(":"): int(value) * 1024
-            for key, value, *_ in (line.split() for line in Path("/proc/meminfo").read_text().splitlines())
+            for key, value, *_ in (line.split() for line in Path("/proc/meminfo").read_text().splitlines() if line.strip())
         }
 
     @staticmethod
@@ -112,6 +110,23 @@ class SystemState(PollingState):
             return sum(values) / len(values)
         return max(values, default=0.0)
 
+    def details(self) -> dict[str, Any]:
+        if mock.ENABLED:
+            return {k: mock.system()[k] for k in ("freq", "load", "disk_used", "disk_total", "disk_temp")}
+        frequencies = [value for value in map(self.read_number, self.frequencies) if value is not None]
+        disk = os.statvfs("/")
+        disk_temp = self.read_number(self.disk_sensor) if self.disk_sensor else None
+        return {
+            "freq": sum(frequencies) / len(frequencies) / 1e6 if frequencies else 0.0,  # kHz -> GHz
+            "load": float(Path("/proc/loadavg").read_text().split()[0]),
+            "disk_used": (disk.f_blocks - disk.f_bfree) * disk.f_frsize,
+            "disk_total": disk.f_blocks * disk.f_frsize,
+            "disk_temp": (disk_temp or 0) / 1000,
+        }
+
+    def refresh_details(self) -> None:
+        self.emit({**self.value, **self.details()})
+
     def read(self) -> dict[str, Any]:
         if mock.ENABLED:
             return mock.system()
@@ -131,16 +146,7 @@ class SystemState(PollingState):
             "temp": self.temperature(),
         }
         if self.viewers:
-            frequencies = [value for value in map(self.read_number, self.frequencies) if value is not None]
-            disk = os.statvfs("/")
-            disk_temp = self.read_number(self.disk_sensor) if self.disk_sensor else None
-            value.update(
-                freq=sum(frequencies) / len(frequencies) / 1e6 if frequencies else 0.0,  # kHz -> GHz
-                load=float(Path("/proc/loadavg").read_text().split()[0]),
-                disk_used=(disk.f_blocks - disk.f_bfree) * disk.f_frsize,
-                disk_total=disk.f_blocks * disk.f_frsize,
-                disk_temp=(disk_temp or 0) / 1000,
-            )
+            value.update(self.details())
         return value
 
 
@@ -180,6 +186,7 @@ class NetworkState(PollingState):
 
     def __init__(self):
         self.counters: tuple[str, int, int] | None = None
+        self.viewers = 0
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         super().__init__({"iface": "", "kind": "", "hotspot": False, "ip": "offline", "down": "", "up": ""})
 
@@ -190,30 +197,39 @@ class NetworkState(PollingState):
         except OSError:
             return ""
 
-    def read(self) -> dict[str, str]:
+    def read(self) -> dict[str, Any]:
         if mock.ENABLED:
             return mock.network()
         try:
             iface = default_interface(Path("/proc/net/route").read_text())
-            stats = Path("/sys/class/net", iface, "statistics") if iface else None
-            rx = int((stats / "rx_bytes").read_text()) if stats else 0
-            tx = int((stats / "tx_bytes").read_text()) if stats else 0
         except (OSError, ValueError):
-            iface, rx, tx = "", 0, 0
+            iface = ""
         if not iface:
             self.counters = None
             return {"iface": "", "kind": "", "hotspot": False, "ip": "offline", "down": "", "up": ""}
-        # a new interface resets the baseline, otherwise the delta is garbage
-        _, rx0, tx0 = self.counters if self.counters and self.counters[0] == iface else (iface, rx, tx)
-        self.counters = (iface, rx, tx)
+        down = up = ""
+        if self.viewers > 0:
+            try:
+                stats = Path("/sys/class/net", iface, "statistics")
+                rx = int((stats / "rx_bytes").read_text())
+                tx = int((stats / "tx_bytes").read_text())
+                # a new interface resets the baseline, otherwise the delta is garbage
+                _, rx0, tx0 = self.counters if self.counters and self.counters[0] == iface else (iface, rx, tx)
+                self.counters = (iface, rx, tx)
+                down = human_bytes(max(rx - rx0, 0))
+                up = human_bytes(max(tx - tx0, 0))
+            except (OSError, ValueError):
+                self.counters = None
+        else:
+            self.counters = None
         ip = self.address(iface)
         return {
             "iface": iface,
             "kind": link_kind(iface),
             "hotspot": ip.startswith(HOTSPOT),
             "ip": ip,
-            "down": human_bytes(max(rx - rx0, 0)),
-            "up": human_bytes(max(tx - tx0, 0)),
+            "down": down,
+            "up": up,
         }
 
 
@@ -224,12 +240,17 @@ class BacklightState(PollingState):
 
     def __init__(self):
         self.device = Path("/mock/backlight") if mock.ENABLED else next(Path("/sys/class/backlight").glob("*"), None)
-        self.max = 100 if mock.ENABLED else int((self.device / "max_brightness").read_text()) if self.device else 0
+        try:
+            self.max = 100 if mock.ENABLED else int((self.device / "max_brightness").read_text()) if self.device else 0
+        except (OSError, ValueError):
+            self.max = 0
+        if self.device and self.max <= 0:
+            self.device = None
         self.hold = 0.0
         self.ddc_busy = False
         self.ddc_wanted: int | None = None
         self.ddc_max = 100
-        super().__init__()
+        super().__init__(poll=bool(self.device))
         if not mock.ENABLED and not self.device:
             self.ddc(["getvcp", "10", "--brief"], self.ddc_read)
 
@@ -246,7 +267,10 @@ class BacklightState(PollingState):
             # ponytail: DDC is read once at startup (each read is ~0.4s on the i2c bus);
             # a change from the monitor's own buttons shows up after a restart
             return self.value
-        return round(int((self.device / "brightness").read_text()) * 100 / self.max)
+        try:
+            return round(int((self.device / "brightness").read_text()) * 100 / self.max)
+        except (OSError, ValueError, ZeroDivisionError):
+            return self.value
 
     def set(self, percent: int) -> None:
         if mock.ENABLED:
@@ -290,25 +314,6 @@ class BacklightState(PollingState):
         self.ddc_flush()
 
 
-class XkbStateRec(ctypes.Structure):
-    _fields_ = [
-        ("group", ctypes.c_ubyte),
-        ("locked_group", ctypes.c_ubyte),
-        ("base_group", ctypes.c_ushort),
-        ("latched_group", ctypes.c_ushort),
-        ("mods", ctypes.c_ubyte),
-        ("base_mods", ctypes.c_ubyte),
-        ("latched_mods", ctypes.c_ubyte),
-        ("locked_mods", ctypes.c_ubyte),
-        ("compat_state", ctypes.c_ubyte),
-        ("grab_mods", ctypes.c_ubyte),
-        ("compat_grab_mods", ctypes.c_ubyte),
-        ("lookup_mods", ctypes.c_ubyte),
-        ("compat_lookup_mods", ctypes.c_ubyte),
-        ("ptr_buttons", ctypes.c_ushort),
-    ]
-
-
 def battery(values: dict[str, str]) -> dict[str, Any]:
     """A power_supply battery's sysfs files -> percent, status and minutes to empty/full (None when
     the rate is unknown). Drivers report charge_*/current_now (µAh, µA) or energy_*/power_now (µWh, µW)."""
@@ -333,7 +338,12 @@ class BatteryState(PollingState):
     FILES = ("capacity", "status", "charge_now", "charge_full", "current_now", "energy_now", "energy_full", "power_now")
 
     def __init__(self):
-        supplies = {path: (path / "type").read_text().strip() for path in Path("/sys/class/power_supply").glob("*")}
+        supplies: dict[Path, str] = {}
+        for path in Path("/sys/class/power_supply").glob("*"):
+            try:
+                supplies[path] = (path / "type").read_text().strip()
+            except OSError:
+                pass
         self.device = next((path for path, kind in supplies.items() if kind == "Battery"), None)
         self.mains = next((path for path, kind in supplies.items() if kind == "Mains"), None)
         super().__init__()
@@ -371,80 +381,105 @@ def keyboard_layout(keyboard: dict[str, Any], layouts: tuple[str, ...]) -> str:
 
 
 class KeyboardState(State):
-    """XKB layout group and caps lock, pushed by XkbStateNotify events on a private X connection.
-    Under Hyprland: the main keyboard from IPC, on activelayout events."""
+    """The main keyboard's layout (Hyprland IPC, on activelayout events) and Caps Lock."""
 
-    LAYOUTS = ("us", "ru")  # index = xkb group
-    XKB_USE_CORE_KBD = 0x100
-    XKB_STATE_NOTIFY = 2
-    XKB_STATE_DETAILS = (1 << 4) | (1 << 3)  # XkbGroupStateMask | XkbModifierLockMask
-    LOCK_MASK = 1 << 1
+    LAYOUTS = ("us", "ru")  # kb_layout order
+    CAPS_POLL = 250  # ms; calibration knob: how soon the bar and the password fields see Caps Lock
 
     def __init__(self):
-        if mock.ENABLED:
-            State.__init__(self, {"layout": "us", "caps": False})
-            return
-        if hyprland.ACTIVE:
-            State.__init__(self, {"layout": self.LAYOUTS[0], "caps": False})
-            hyprland.Events.subscribe(lambda event, _: event in ("activelayout", "reconnect") and self.poll())
-            # Hyprland sends no event for Caps Lock. It mirrors the lock onto every keyboard's LED, so the LED's
-            # sysfs file is read 10x a second (a few bytes, no IPC); without LEDs, IPC once a second.
-            self.caps_leds = sorted(Path("/sys/class/leds").glob("*::capslock"))
-            GLib.timeout_add(100, self.poll_caps) if self.caps_leds else GLib.timeout_add_seconds(1, self.poll)
-            return
-        xlib = self.xlib = ctypes.CDLL(ctypes.util.find_library("X11"))
-        xlib.XOpenDisplay.restype = ctypes.c_void_p
-        xlib.XkbGetState.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.POINTER(XkbStateRec))
-        xlib.XkbSelectEventDetails.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_ulong)
-        xlib.XNextEvent.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
-        xlib.XPending.argtypes = xlib.XFlush.argtypes = xlib.XConnectionNumber.argtypes = (ctypes.c_void_p,)
-        self.display = xlib.XOpenDisplay(None)
-        if not self.display:
-            raise RuntimeError("Cannot open X display for keyboard state")
-        self.state = XkbStateRec()
-        self.event = ctypes.create_string_buffer(192)  # sizeof(XEvent)
         super().__init__({"layout": self.LAYOUTS[0], "caps": False})
-        xlib.XkbSelectEventDetails(self.display, self.XKB_USE_CORE_KBD, self.XKB_STATE_NOTIFY, self.XKB_STATE_DETAILS, self.XKB_STATE_DETAILS)
-        xlib.XFlush(self.display)
-        self.emit(self.read())
-        GLib.io_add_watch(xlib.XConnectionNumber(self.display), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, self.on_events)
+        self.caps_leds: list[Path] = []
+        self._timer_kind = ""
+        if mock.ENABLED:
+            return
+        # Hyprland sends no event for Caps Lock. It mirrors the lock onto every keyboard's LED, so the LED's
+        # sysfs file is read a few times a second (a few bytes, no IPC); without LEDs, IPC once a second.
+        self.caps_leds = self._find_leds()
+        hyprland.Events.subscribe(self._on_event)
+        self._start_caps_poll()
+
+    @staticmethod
+    def _find_leds() -> list[Path]:
+        return [led / "brightness" for led in sorted(Path("/sys/class/leds").glob("*::capslock"))]
+
+    def _start_caps_poll(self) -> None:
+        if self.caps_leds and self._timer_kind != "caps":
+            self._timer_kind = "caps"
+            GLib.timeout_add(self.CAPS_POLL, self.poll_caps)
+        elif not self.caps_leds and self._timer_kind != "poll":
+            self._timer_kind = "poll"
+            GLib.timeout_add_seconds(1, self.poll)
+
+    def _on_event(self, event: str, _: str) -> None:
+        if event == "reconnect":
+            self.caps_leds = self._find_leds()
+            if self._timer_kind:
+                self._start_caps_poll()
+        if event in ("activelayout", "reconnect"):
+            self.poll()
 
     def poll(self) -> bool:
-        if (value := self.read_hyprland()) != self.value:
+        if (value := self.read()) != self.value:
             self.emit(value)
+        if self.caps_leds:
+            return False
         return True
 
     def poll_caps(self) -> bool:
-        caps = False
+        if not self.caps_leds:
+            self._timer_kind = ""
+            self._start_caps_poll()
+            return False
+        caps, missing = False, False
         for led in self.caps_leds:
             try:
-                caps = caps or led.joinpath("brightness").read_bytes().strip() not in (b"", b"0")
-            except OSError:  # keyboard unplugged: its LED is gone
-                pass
+                caps = caps or led.read_bytes().strip() not in (b"", b"0")
+            except OSError:  # keyboard unplugged: refresh the LED list
+                missing = True
+        if missing:
+            self.caps_leds = self._find_leds()
+            if not self.caps_leds:
+                self._timer_kind = ""
+                self._start_caps_poll()
+                return False
         if caps != self.value["caps"]:
             self.emit({**self.value, "caps": caps})
         return True
 
-    def read_hyprland(self) -> dict[str, Any]:
+    def read(self) -> dict[str, Any]:
         keyboards = (hyprland.query("devices") or {}).get("keyboards", [])
         main = next((k for k in keyboards if k.get("main")), keyboards[0] if keyboards else None)
         if main is None:
             return self.value
         return {"layout": keyboard_layout(main, self.LAYOUTS), "caps": bool(main.get("capsLock"))}
 
-    def on_events(self, *_: Any) -> bool:
-        # the event only says "changed": drain the queue, then read the state once
-        while self.xlib.XPending(self.display):
-            while self.xlib.XPending(self.display):
-                self.xlib.XNextEvent(self.display, self.event)
-            self.emit(self.read())
-        return True
 
-    def read(self) -> dict[str, Any]:
-        if self.xlib.XkbGetState(self.display, self.XKB_USE_CORE_KBD, ctypes.byref(self.state)) != 0:
-            return self.value
-        group = self.state.group
-        return {
-            "layout": self.LAYOUTS[group] if group < len(self.LAYOUTS) else str(group + 1),
-            "caps": bool(self.state.locked_mods & self.LOCK_MASK),
-        }
+def check() -> None:
+    routes = (
+        "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n"
+        "wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\n"
+        "eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\n"
+        "docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\n"
+    )
+    assert default_interface(routes) == "eth0"
+    assert default_interface(routes.splitlines()[0]) == ""
+    assert [link_kind(iface) for iface in ("", "wlan0", "bnep0", "enp0s20f0u1")] == ["", "Wi-Fi", "Bluetooth", "Ethernet"]
+    assert battery({"capacity": "40", "status": "Discharging", "charge_now": "1000000", "charge_full": "2000000", "current_now": "500000"}) == {"pct": 40, "status": "Discharging", "eta": 120}
+    assert battery({"capacity": "90", "status": "Charging", "energy_now": "45", "energy_full": "50", "power_now": "-10"})["eta"] == 30
+    assert battery({"capacity": "100", "status": "Full", "charge_now": "1", "charge_full": "1", "current_now": "0"})["eta"] is None
+    assert busy((200, 50), (100, 25)) == 75.0 and busy((100, 25), (100, 25)) == 0.0
+    assert cpu_model("processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-7300HQ CPU @ 2.50GHz\n") == "Intel Core i5-7300HQ"
+    assert cpu_model("model name\t: AMD Ryzen 7 5800X 8-Core Processor\n") == "AMD Ryzen 7 5800X 8-Core" and cpu_model("") == ""
+    assert [human_bytes(v) for v in (0, 999, 1000, 5 * 1024, 20 * 1024, 3 * 1024**3)] == ["0B", "999B", "1.0K", "5.0K", "20K", "3.0G"]
+    assert keyboard_layout({"layout": "us,ru", "active_layout_index": 1}, ("us", "ru")) == "ru"
+    assert keyboard_layout({"layout": "us,ru", "active_keymap": "Russian"}, ("us", "ru")) == "ru"
+    assert keyboard_layout({"layout": "us,ru", "active_keymap": "English (US)"}, ("us", "ru")) == "us"
+
+    from unittest.mock import patch
+    with patch.object(mock, "ENABLED", False), \
+            patch.object(hyprland.Events, "subscribe", side_effect=lambda cb: cb("reconnect", "")), \
+            patch.object(hyprland, "query", return_value={"keyboards": [{"main": True, "layout": "us,ru", "active_layout_index": 1, "capsLock": True}]}), \
+            patch.object(GLib, "timeout_add", return_value=1), \
+            patch.object(GLib, "timeout_add_seconds", return_value=1):
+        kb = KeyboardState()
+        assert kb.value == {"layout": "ru", "caps": True}

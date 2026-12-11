@@ -3,6 +3,7 @@
    Battery is a muted number, never a colored gauge; the switch is the only accent fill. */
 .ui-row.bt-on { color: @fg; background-color: alpha(@fg, 0.12); }
 .ui-row.bt-on:hover { background-color: alpha(@fg, 0.16); }
+.ui-row.bt-on:active { background-color: alpha(black, 0.25); }
 .ui-row.bt-on .ui-row-title { font-weight: 500; }
 .bt-icon { font-size: 15px; }
 .bt-battery, .bt-status { color: @muted; font-size: 11px; }
@@ -13,4 +14,6 @@
 .bt-action.armed { color: white; background-color: @critical_fill; }
 .bt-more { color: @muted; min-width: 22px; min-height: 22px; border-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .bt-more:hover { color: @fg; background-color: alpha(@fg, 0.10); }
+.bt-more:active { background-color: alpha(black, 0.25); }
 .bt-more label { font-size: 13px; }
+.bt-sections { margin: 0 -10px; padding: 0 10px; }

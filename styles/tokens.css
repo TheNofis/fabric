@@ -8,13 +8,16 @@
 @define-color surface alpha(@glass, 0.16);  /* fill of every surface: bar, widgets, tooltips, terminal */
 @define-color bg_critical alpha(#FF453A, 0.28);
 @define-color fg #F5F5F7;
-@define-color muted alpha(#F5F5F7, 0.64);
+@define-color muted alpha(#F5F5F7, 0.70);
+@define-color hint alpha(#F5F5F7, 0.56);  /* placeholders & secondary hints */
 @define-color icon alpha(#F5F5F7, 0.85);
 @define-color border alpha(white, 0.10);  /* hairlines inside a surface: inputs, checks */
 @define-color edge alpha(white, 0.12);  /* 1px outline of every surface */
 @define-color highlight alpha(white, 0.07);  /* inset top line: light falls from above */
 @define-color accent #0A84FF;
+@define-color accent_text #409CFF;  /* lifted accent for small text/links on dark glass (>= 5.5:1) */
 @define-color accent_fill #0071E3;  /* fills under white text: 4.7:1 */
+@define-color accent_fill_hover #0A78E8;  /* hover fill keeping >= 4.5:1 under white text */
 @define-color critical #FF453A;
 @define-color critical_fill #D93A30;  /* fills under white text: 4.6:1 */
 @define-color info #64D2FF;
@@ -23,7 +26,6 @@
 @define-color purple #BF5AF2;
 @define-color pink #FF375F;
 @define-color menu #232325;  /* tray menus: opaque, a non-RGBA window cannot be glass */
-@define-color scrim alpha(black, 0.35);  /* lock screen over the wallpaper */
 /* cards: a second, lighter pane of glass inside a panel */
 @define-color card alpha(white, 0.06);
 @define-color card_hover alpha(white, 0.10);

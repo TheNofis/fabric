@@ -1,4 +1,4 @@
-"""Display page of the control center: brightness, contrast, gamma, warmth, presets."""
+"""Display page of the control center: brightness, warmth, presets."""
 
 from __future__ import annotations
 

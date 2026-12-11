@@ -1,14 +1,13 @@
 """Bluetooth page of the control center: power, paired accessories, pairing nearby ones.
 
-    logic.py   BlueZ's object tree to paired and nearby devices (the tree: services/bluez.py, shell.bluez)
-    window.py  the page
+    window.py  the page; the tree and what it lists: services/bluez.py (shell.bluez)
 """
 
 from __future__ import annotations
 
 from modules.base import Module
-from modules.bluetooth import logic
 from modules.bluetooth.window import BluetoothPage
+from services import bluez
 
 
 class Bluetooth(Module):
@@ -20,4 +19,4 @@ class Bluetooth(Module):
 
     @staticmethod
     def check() -> None:
-        logic.check()
+        bluez.check()

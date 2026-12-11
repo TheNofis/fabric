@@ -14,18 +14,20 @@ from typing import Any
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.entry import Entry
+from fabric.widgets.eventbox import EventBox
 from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 from modules.dayline.store import Note, Notes, up_next
-from modules.dayline.times import parse_time, relative, split_time, step_time
+from modules.dayline.times import parse_time, split_time, step_time
 from services import mock
 from services.monitors import Monitor
 from services.system import ClockState
-from shared.ui import DateHeading, Glider, HintEntry, MonthView, icon_button, lift_inner
+from shared.constants import CONTENT_GAP
+from shared.ui import Confirm, DateHeading, Glider, HintEntry, MonthView, icon_button, input_box, lift_inner
 from shared.ui.month import grid_days, month_start
-from shared.widgets import css, flag, line, slide, text, wrapped
-from shared.window import FocusPopup
+from shared.widgets import css, cursor, flag, line, relative, slide, text, wrapped
+from shared.window import FocusPopup, focused_monitor
 
 PRIORITY_MARK = {9: "!", 5: "!!", 1: "!!!"}  # Apple: 9 low, 5 medium, 1 high
 PRIORITY_CYCLE = [0, 9, 5, 1]
@@ -88,18 +90,28 @@ class DaylineWindow(FocusPopup):
         self.chip_dot, self.chip_title = Box(), text("", "dayline-chip-title")
         self.chip_title.set_ellipsize(Pango.EllipsizeMode.END)
         self.chip_title.set_max_width_chars(9)
-        self.chip = Button(style_classes=("dayline-chip",), child=Box(spacing=5, children=[self.chip_dot, self.chip_title]),
-                           tooltip_text="List · click to change", on_clicked=lambda *_: self.cycle_target())
+        self.chip = cursor(Button(style_classes=("dayline-chip",), child=Box(spacing=5, children=[self.chip_dot, self.chip_title]),
+                                  tooltip_text="List · click to change", on_clicked=lambda *_: self.cycle_target()), "pointer")
         self.chip.set_no_show_all(True)
-        self.chip.set_can_focus(False)
         self.desc = Entry(h_expand=True, style_classes=("dayline-desc-entry",))
         self.desc.set_placeholder_text("Details")
         self.details = slide(self.desc, "down")
-        self.input = Box(orientation="v", style_classes=("ui-input", "dayline-input"), children=[
-            Box(spacing=8, children=[self.composer, self.prio, self.chip, self.time]),
-            self.details,
-        ])
+        self.input = input_box(
+            Box(orientation="v", children=[
+                Box(spacing=8, children=[self.composer, self.prio, self.chip, self.time]),
+                self.details,
+            ]),
+            self.entry,
+            self.time,
+            self.desc,
+            classes=("ui-input", "dayline-input"),
+        )
         self.caption = text("", "dayline-caption", xalign=0)
+        self.caption.set_hexpand(True)
+        self.undo_button = cursor(Button(label="Undo", style_classes=("dayline-undo",), on_clicked=lambda *_: self.undo_delete()), "pointer")
+        self.undo_button.set_no_show_all(True)
+        self.icloud_login = cursor(Button(label="Sign in to iCloud", style_classes=("ui-button",), visible=False), "pointer")
+        self.icloud_login.set_no_show_all(True)
 
         # time picker: slides open above the composer while the time field has focus
         hours = css(Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2, hexpand=True), "dayline-hours")
@@ -128,24 +140,29 @@ class DaylineWindow(FocusPopup):
             self.grid,
             Box(orientation="v", spacing=6, style_classes=("dayline-next",), children=[text("Up next", "dayline-section", xalign=0), self.upcoming]),
         ])
+        month_scroll = EventBox(events="scroll", child=self.month_box, on_scroll_event=self.on_scroll)
         panel = Box(orientation="v", spacing=14, style_classes=("dayline",), children=[
             self.tabs,
             Box(spacing=28, children=[
-                self.month_box,
+                month_scroll,
                 Box(orientation="v", spacing=10, h_expand=True, style_classes=("dayline-day",), children=[
                     self.heading,
                     scroller,
-                    Box(orientation="v", spacing=6, children=[self.picker, self.input, self.caption]),
+                    Box(orientation="v", spacing=6, children=[self.picker, self.input,
+                        Box(spacing=8, children=[self.caption, self.undo_button, self.icloud_login]),
+                    ]),
                 ]),
             ]),
         ])
-        super().__init__(monitor, "fabric-dayline", "c", panel, drop=6, width=700)
-        self.add_events(Gdk.EventMask.SCROLL_MASK)
-        self.connect("scroll-event", self.on_scroll)  # the notes list scrolls itself first
+        super().__init__(monitor, "fabric-dayline", panel, drop=6, width=min(700, monitor.width - CONTENT_GAP * 2))
         self.connect("show", lambda *_: self.open())
-        self.connect("hide", lambda *_: self.commit_delete())
         clock.subscribe(self.on_clock)
         notes.subscribe(lambda *_: self.get_visible() and self.render())  # an iCloud round while closed: open() renders
+
+    def move_to_monitor(self, monitor: Monitor | None) -> None:
+        super().move_to_monitor(monitor)
+        if monitor is not None:
+            self.set_size_request(min(700, monitor.width - CONTENT_GAP * 2), -1)
 
     def open(self) -> None:
         self.cancel_edit()
@@ -162,17 +179,14 @@ class DaylineWindow(FocusPopup):
         if self.get_visible():
             self.render()  # also re-dims notes whose time just passed; closed, open() renders
 
-    def show_day(self, day: date) -> None:
+    def show_day(self, day: date, monitor: Monitor | None = None) -> None:
+        if target := (monitor or focused_monitor()):
+            self.move_to_monitor(target)
         if not self.get_visible():
             self.show_all()  # open() picks today first
         self.pick(day)
 
     def on_scroll(self, _widget: Gtk.Widget, event: Gdk.EventScroll) -> bool:
-        _, ox, oy = self.month_box.get_window().get_origin()
-        _, x, y = event.get_root_coords()
-        area = self.month_box.get_allocation()
-        if not (0 <= x - ox - area.x < area.width and 0 <= y - oy - area.y < area.height):
-            return False  # only the month column flips months
         if event.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN):
             self.show_month(month_start(self.month, -1 if event.direction == Gdk.ScrollDirection.UP else 1))
         return True
@@ -265,7 +279,7 @@ class DaylineWindow(FocusPopup):
         self.render_composer()
 
     def slot(self, label: str, on_pick: Any) -> Button:
-        return icon_button(label, lambda *_: on_pick(), "dayline-slot")  # no focus: the time field keeps it, so the picker stays open
+        return icon_button(label, lambda *_: on_pick(), "dayline-slot", focusable=False)  # no focus: the time field keeps it, so the picker stays open
 
     def set_time(self, hour: int | None = None, minute: int | None = None, clear: bool = False) -> None:
         """An hour keeps the picked minutes (or :00); a minute keeps the hour (or the current one) and closes."""
@@ -309,9 +323,9 @@ class DaylineWindow(FocusPopup):
         day = None if self.undated else self.selected
         fields = {"desc": self.desc.get_text().strip(), "priority": self.priority, "list_id": self.target if self.notes.lists else ""}
         if self.editing:
-            self.notes.update(self.editing.id, day, time, value, **fields)
+            self.notes.update(self.editing.id, day, time, value, now=self.now, **fields)
         else:
-            self.notes.add(day, time, value, **fields)
+            self.notes.add(day, time, value, now=self.now, **fields)
         self.cancel_edit()
 
     def edit(self, note: Note) -> None:
@@ -384,9 +398,8 @@ class DaylineWindow(FocusPopup):
         if not day_notes:
             self.list.add(text("No notes for this day", "dayline-empty", xalign=0))
         undated = [note for note in notes if not note.day]
-        header = Button(style_classes=("dayline-undated",), on_clicked=lambda *_: self.pick_undated(),
-                        tooltip_text="Add here, or move the note you edit here")
-        header.set_can_focus(False)
+        header = cursor(Button(style_classes=("dayline-undated",), on_clicked=lambda *_: self.pick_undated(),
+                               tooltip_text="Add here, or move the note you edit here"), "pointer")
         label = text("No date", xalign=0)
         label.set_hexpand(True)
         header.add(Box(children=[label, text("Move here" if self.editing else "Add here", "dayline-undated-add")]))
@@ -416,9 +429,8 @@ class DaylineWindow(FocusPopup):
             for child in self.tabs.get_children():
                 child.destroy()
             for list_id, title, color in ([[ALL, "All", ""]] if len(self.notes.lists) > 1 else []) + self.notes.lists:
-                tab = Button(style_classes=("dayline-tab",), child=Box(spacing=6, children=[*([] if list_id == ALL else [list_dot(color)]), text(title)]),
-                             on_clicked=lambda *_, i=list_id: self.show_tab(i))
-                tab.set_can_focus(False)
+                tab = cursor(Button(style_classes=("dayline-tab",), child=Box(spacing=6, children=[*([] if list_id == ALL else [list_dot(color)]), text(title)]),
+                                    on_clicked=lambda *_, i=list_id: self.show_tab(i)), "pointer")
                 tab.list_id = list_id
                 self.tabs.add(tab)
             self.tabs.show_all()
@@ -446,7 +458,7 @@ class DaylineWindow(FocusPopup):
             self.details.unreveal()
 
     def row(self, note: Note, when: str, on_click: Any, wide: bool = False) -> Button:
-        remove = icon_button("󰅖", lambda *_: self.delete(note), "dayline-delete", tooltip="Delete")
+        remove = icon_button("󰅖", None, "dayline-delete", tooltip="Delete")
         marks = [text(PRIORITY_MARK[note.priority], "dayline-mark-priority", f"p{note.priority}")] if note.priority in PRIORITY_MARK else []
         if note.flagged:
             marks.append(text("󰈻", "dayline-mark-flag"))
@@ -469,12 +481,12 @@ class DaylineWindow(FocusPopup):
                 *([text(when, "dayline-when", "time", xalign=0)] if when else []),
                 Box(orientation="v", h_expand=True, valign="center", children=body),
             ])
-        row = Button(
+        row = cursor(Button(
             style_classes=("dayline-note",),
             child=Box(spacing=8, children=[content, remove]),
             on_clicked=lambda *_: on_click(note),
-        )
-        row.set_can_focus(False)
+        ), "pointer")
+        Confirm(remove, lambda: self.delete(note), lambda on: remove.set_tooltip_text("Click again to delete" if on else "Delete"), area=row)
         lift_inner(row)
         flag(row, "past", bool(note.when and note.when <= self.now) or bool(note.day and date.fromisoformat(note.day) < self.today))
         flag(row, "done", bool(note.done))
@@ -483,6 +495,7 @@ class DaylineWindow(FocusPopup):
         return row
 
     def render_caption(self) -> None:
+        self.undo_button.set_visible(bool(self.deleted))
         where = "No date" if self.undated else relative(self.selected, self.today) if abs((self.selected - self.today).days) < 2 else f"{self.selected:%a %d %b}"
         if self.deleted:
             gone = self.deleted.text if len(self.deleted.text) <= 24 else self.deleted.text[:23] + "…"

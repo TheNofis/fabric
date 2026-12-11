@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.centerbox import CenterBox
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.image import Image
-from fabric.widgets.label import Label
 from fabric.system_tray.widgets import get_tray_watcher
 from gi.repository import Gdk, GLib, Gtk
 
@@ -21,7 +20,8 @@ from services.tether import link
 from services.system import BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from shared.constants import BAR_HEIGHT, GIB, HOT
 from shared.ui import Glider
-from shared.widgets import battery_icon, flag, hover_reveal, island, mirror_icon, network_icon, run, scroll_up, set_volume, slide, stat, text, toggle_mute, volume_icon
+from services.audio import set_volume, toggle_mute
+from shared.widgets import battery_icon, battery_level, cursor, flag, hover_reveal, island, mirror_icon, network_icon, scroll_up, slide, stat, text, volume_icon
 from shared.window import BarPanel, MonitorWindow
 
 
@@ -52,11 +52,11 @@ class WorkspacesView(EventBox):
             classes += [name for name in ("focused", "visible", "urgent") if workspace.get(name)]
             name = str(workspace.get("name", ""))
             buttons.append(
-                Button(
+                cursor(Button(
                     label=name,
                     style_classes=classes,
                     on_clicked=lambda _button, workspace_name=name: focus(workspace_name),
-                )
+                ), "pointer")
             )
         self.buttons.children = buttons
         self.row.show_all()
@@ -77,7 +77,7 @@ class Tray(Box):
         self.buttons: dict[str, Button] = {}
         if mock.ENABLED:
             for glyph, title in (("󰊤", "GitHub"), ("󰋋", "Studio Headset"), ("󰄗", "Clipboard")):
-                self.add(Button(child=text(glyph, "icon"), style_classes=("bar-button", "tray-item"), tooltip_text=title))
+                self.add(cursor(Button(child=text(glyph, "icon"), style_classes=("bar-button", "tray-item"), tooltip_text=title), "pointer"))
             self.show_all()
             return
         self.watcher = get_tray_watcher()
@@ -88,12 +88,13 @@ class Tray(Box):
 
     def add_item(self, key: str) -> None:
         item = self.watcher.items.get(key)
+        proxy = getattr(item, "_proxy", None)
         # an app that quit before Fabric got its proxy never sends the name-owner change: a dead, blank slot
-        if item is None or key in self.buttons or not item._proxy.get_name_owner():
+        if item is None or key in self.buttons or (proxy is not None and not proxy.get_name_owner()):
             return
         image = Image()
         image.show()
-        button = Button(child=image, style_classes=("bar-button", "tray-item"))
+        button = cursor(Button(child=image, style_classes=("bar-button", "tray-item")), "pointer")
         button.add_events(Gdk.EventMask.SCROLL_MASK)
         button.connect("button-press-event", lambda widget, event: self.on_press(widget, item, event))
         button.connect("scroll-event", lambda _widget, event: item.scroll_for_event(event) or True)
@@ -113,7 +114,8 @@ class Tray(Box):
 
         self.buttons[key] = button
         self.add(button)
-        item.changed.connect(update)
+        handler = item.changed.connect(update)
+        button.connect("destroy", lambda *_: item.changed.disconnect(handler))
         update()
 
     def remove_item(self, key: str) -> None:
@@ -159,8 +161,8 @@ class Bar(MonitorWindow):
         calendar: BarPanel,
         sysmon: BarPanel,
         claude: Gtk.Widget,  # the Claude module's own slot
-        control: BarPanel,
-        notifications: Callable[[], Any],
+        control: Any,
+        notifications: Any,
     ):
         temp = text("0°", "value")
         temp_stat = stat("󰔏", temp)
@@ -168,25 +170,39 @@ class Bar(MonitorWindow):
         used = text("0.0G", "value")
         total = text("", "muted")
         memory_revealer = slide(total, "right")
-        memory = hover_reveal(stat("󰍛", used, memory_revealer), memory_revealer)
+        memory_btn = cursor(Button(
+            child=stat("󰍛", used, memory_revealer),
+            style_classes=("bar-slot",),
+            tooltip_text="System Monitor",
+            on_clicked=lambda widget: sysmon.toggle_at(widget),
+        ), "pointer")
+        memory = hover_reveal(memory_btn, memory_revealer)
 
         date = text("", "muted")
         time = text("", "time")
-        clock_widget = EventBox(
-            events="button-press",
+        clock_widget = cursor(Button(
             child=Box(spacing=8, style_classes=("clock",), children=[date, time]),
-            on_button_press_event=lambda widget, *_: calendar.toggle_at(widget) or True,
-        )
+            style_classes=("bar-slot",),
+            tooltip_text="Calendar",
+            on_clicked=lambda widget: calendar.toggle_at(widget),
+        ), "pointer")
 
-        stats = EventBox(
-            events="button-press",
-            child=Box(spacing=18, children=[temp_stat, stat("󰓅", cpu), memory]),
-            on_button_press_event=lambda widget, *_: sysmon.toggle_at(widget) or True,
-        )
+        cpu_group = cursor(Button(
+            child=Box(spacing=18, children=[temp_stat, stat("󰓅", cpu)]),
+            style_classes=("bar-slot",),
+            tooltip_text="System Monitor",
+            on_clicked=lambda widget: sysmon.toggle_at(widget),
+        ), "pointer")
+        calendar.connect("show", lambda *_: flag(clock_widget, "open", True))
+        calendar.connect("hide", lambda *_: flag(clock_widget, "open", False))
+        sysmon.connect("show", lambda *_: (flag(cpu_group, "open", True), flag(memory_btn, "open", True)))
+        sysmon.connect("hide", lambda *_: (flag(cpu_group, "open", False), flag(memory_btn, "open", False)))
+        stats = Box(spacing=18, children=[cpu_group, memory])
         left = island(stats, claude, clock_widget)
 
         layout = text("US", "value")
         caps = text("caps", "caps")
+        caps.set_no_show_all(True)
 
         # network, volume and Focus as three state glyphs; their values and sliders live in the control center
         net_icon = text("󰈂", "icon")
@@ -198,30 +214,19 @@ class Bar(MonitorWindow):
         # the iPhone shows only while it is linked: the glyph is the answer to "is my phone connected"
         phone_icon = text("󰄜", "icon")
         phone_icon.set_no_show_all(True)
-        cluster = Button(
+        cluster = cursor(Button(
             child=Box(spacing=10, children=[mirror_glyph, phone_icon, net_icon, volume_icon_label, bell_label]),
             style_classes=("bar-button", "cc-slot"),
-            tooltip_text="Control Center",
+            tooltip_text="Control Center (Super+S) · Scroll: volume · Middle-click: mute",
             on_clicked=lambda button: control.toggle_at(button),
-        )
+        ), "pointer")
         cluster.add_events(Gdk.EventMask.SCROLL_MASK)
         cluster.connect("scroll-event", lambda _widget, event: set_volume("5%+" if scroll_up(event) else "5%-") or True)
         cluster.connect("button-press-event", lambda _widget, event: event.button == 2 and (toggle_mute() or True))
-        control.slot = cluster
-        control.connect("show", lambda *_: flag(cluster, "open", True))
-        control.connect("hide", lambda *_: flag(cluster, "open", False))
+        control.attach_slot(cluster)
 
-        def refresh_bell(*_: Any) -> bool:
-            bell_label.set_text("󰂛" if getattr(notifications(), "dnd", False) else "󰂚")
-            return False
-
-        def attach_bell() -> bool:
-            # the hub is built after the bar; DnD changes only in the center and the control center, so re-read on close
-            center = getattr(notifications(), "center_window", None)
-            if center is not None:
-                center.connect("hide", refresh_bell)
-            control.connect("hide", refresh_bell)
-            return refresh_bell()
+        if notifications is not None:
+            notifications.dnd_state.subscribe(lambda dnd: bell_label.set_text("󰂛" if dnd else "󰂚"))
 
         # beside the control center, like the menu bar's battery; red/orange only while it runs low
         battery_label = text("", "value")
@@ -241,10 +246,10 @@ class Bar(MonitorWindow):
         super().__init__(
             monitor,
             title=f"fabric-bar-{monitor.name}",
-            type_hint="dock",
-            geometry="top-left",
-            focusable=False,
-            size=(monitor.width, BAR_HEIGHT),
+            layer="top",
+            anchor="left top right",
+            exclusivity="auto",  # reserves its strip: windows tile below it
+            size=(-1, BAR_HEIGHT),
             visible=False,
             child=content,
         )
@@ -282,8 +287,9 @@ class Bar(MonitorWindow):
             battery_glyph.set_text(battery_icon(pct, charging))
             battery_label.set_text(f"{pct}%")
             draining = status == "Discharging"
-            flag(battery_stat, "alert", draining and pct <= 10)
-            flag(battery_stat, "warn", draining and 10 < pct <= 20)
+            level = battery_level(pct, draining)
+            flag(battery_stat, "alert", level == "alert")
+            flag(battery_stat, "warn", level == "warn")
             left = f"{eta // 60}:{eta % 60:02d}" if eta is not None else ""
             battery_stat.set_tooltip_text(
                 f"{left} remaining" if draining and left
@@ -297,7 +303,6 @@ class Bar(MonitorWindow):
             layout.set_text(str(value.get("layout", "us")).upper())
             caps.set_visible(bool(value.get("caps")))
 
-        self.clip_to(12, left, workspaces_view.row, right)
         self.show_all()
         clock.subscribe(lambda now: (date.set_text(now.strftime("%a %d %b")), time.set_text(now.strftime("%H:%M"))))
         system.subscribe(update_system)
@@ -311,4 +316,3 @@ class Bar(MonitorWindow):
             flag(phone_icon, "live", value.get("audio") == "streaming")  # its audio plays here: the accent, like mirroring
 
         tether.subscribe(update_phone)
-        GLib.idle_add(attach_bell)

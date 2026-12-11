@@ -1,7 +1,4 @@
-"""Hyprland IPC, in-process: requests on .socket.sock, events on .socket2.sock. No hyprctl per call.
-
-ACTIVE is the session switch the X11/i3 code paths check: the shell runs on layer-shell under Hyprland.
-"""
+"""Hyprland IPC, in-process: requests on .socket.sock, events on .socket2.sock. No hyprctl per call."""
 
 from __future__ import annotations
 
@@ -9,14 +6,13 @@ import json
 import os
 import socket
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from gi.repository import GLib
 
-SIGNATURE = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
-ACTIVE = bool(SIGNATURE)
-RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "hypr", SIGNATURE)
+from services.paths import RUNTIME_DIR
+
+RUNTIME = RUNTIME_DIR / "hypr" / os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
 
 
 def request(command: str) -> str:

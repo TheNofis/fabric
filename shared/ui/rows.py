@@ -10,7 +10,7 @@ from fabric.widgets.button import Button
 from gi.repository import Gtk, Pango
 
 from shared.ui.segmented import Glider
-from shared.widgets import text
+from shared.widgets import cursor, text
 
 
 def row_list() -> Box:
@@ -39,8 +39,9 @@ def list_row(icon: str, label: str, end: Gtk.Widget, *, classes: tuple[str, ...]
         button.connect("clicked", on_clicked)
     if on_menu is not None:
         button.connect("button-press-event", lambda _widget, event: event.button == 3 and (on_menu() or True))
+        button.connect("popup-menu", lambda *_: on_menu() or True)
     lift_inner(button)
-    return button
+    return cursor(button, "pointer")
 
 
 def lift_inner(row: Gtk.Button) -> None:
