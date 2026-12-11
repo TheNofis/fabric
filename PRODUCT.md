@@ -1,23 +1,23 @@
-# Fabric bar
+# Fabric Shell
 
 ## Register
 product
 
 ## Purpose
-Top status bar for an i3/X11 desktop on two 1920x1080 monitors. Glanced at dozens of times an hour; must answer "which workspace, what time, is the machine OK, is audio going where I think" in under a second, then get out of the way.
+Top status bar, Control Center, and keyboard-first desktop overlays for a Hyprland/Wayland workstation across one or multiple monitors. Glanced at dozens of times an hour; answers "which workspace, what time, is the machine OK, is audio/network/iPhone connected" in under a second, then gets out of the way.
 
 ## Users
-One developer, dark room and daylight, Everforest-themed desktop with a photographic wallpaper behind the bar.
+One developer, dark room and daylight, Apple Graphite glass desktop (`Fabric Graphite`) with Hyprland vibrancy blur over photographic wallpaper.
 
 ## Personality
-Quiet, precise, calm. Modern minimalism: the wallpaper stays visible, the bar reads as three small surfaces, not a strip of widgets.
+Quiet, precise, calm ("The Quiet Instrument"). Modern minimalism: the wallpaper stays visible through one translucent `@surface` glass material (`0.16` alpha) across the bar and all overlays, the bar reads as three small islands rather than a strip of widgets, and `DesktopClock` dims politely behind centered overlays.
 
 ## Principles
-1. Color means state. Icons and labels are neutral; green = focused workspace, red = overheat or muted, cyan = caps lock. Nothing is colored for decoration.
-2. Values first, details on demand. Always visible: temp, cpu, ram used, date/time, workspaces, layout; network, volume and Focus as state glyphs. Their values, sliders and the notifications entry live in the control center (one click on the glyphs).
+1. Color means state. Icons and labels stay neutral; `@accent` marks primary commitment/unread/focus, `@warning` warns (`>100%` audio boost, battery ≤20%, pace), `@critical` alerts (`≥80°C`, muted, errors, destructive armed), `@info` signals Caps Lock. Nothing is colored for decoration.
+2. Values first, details on demand. The bar shows temperature, CPU, RAM used, Claude session gauge, date/time, workspaces, layout/caps, tray, battery, and status glyphs; full telemetry, sliders, device lists, and notifications live one click (or `Super+S` / `Super+N`) away.
 3. Three islands (left, center, right), modules separated by space, not dividers.
-4. Numbers never jitter: tabular/fixed-width values.
-5. Keep the polybar module order and the Everforest palette (colors.ini).
+4. Numbers never jitter: tabular figures (`tnum, cv11`) and fixed-width value slots.
+5. Full keyboard parity: every interactive control is Tab-focusable with visible focus outlines, `Esc` steps back and closes popups, and `Confirm` guards destructive actions.
 
 ## Anti-references
-Rainbow per-module icon colors, powerline caps, divider pipes between every item, glass blur, heavy borders + shadows.
+Rainbow per-module icon colors, powerline caps, divider pipes between every item, heavy opaque borders + muddy drop shadows, unfocusable pointer-only traps.

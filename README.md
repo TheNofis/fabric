@@ -1,8 +1,8 @@
 # Fabric shell
 
-Десктоп-шелл для i3/X11 на [Fabric](https://github.com/Fabric-Development/fabric): стеклянный macOS-подобный бар,
+Десктоп-шелл для Hyprland (Wayland / gtk-layer-shell) на [Fabric](https://github.com/Fabric-Development/fabric): стеклянный macOS-подобный бар,
 лаунчер вместо rofi, календарь, заметки Dayline, музыка, звук, сеть, системный монитор, лимиты Claude,
-уведомления, голосовой ввод и экран блокировки.
+уведомления, голосовой ввод и диалоги пароля.
 
 ![Бар с лимитами Claude, сетью, яркостью и громкостью](screenshots/bar-brightness-mock.png)
 
@@ -69,28 +69,23 @@ Dayline хранит заметки локально, поддерживает �
 |---|---|---|
 | ![](screenshots/music-mock.png) | ![](screenshots/notification-center-mock.png) | ![](screenshots/voice-mock.png) |
 
-| Popup-уведомления | Пароль polkit/keyring | Экран блокировки |
-|---|---|---|
-| ![](screenshots/notifications.png) | ![](screenshots/auth.png) | ![](screenshots/lock.png) |
-
-| OSD громкости | OSD раскладки |
+| Popup-уведомления | Пароль polkit/keyring |
 |---|---|
-| ![](screenshots/volume-osd.png) | ![](screenshots/layout-osd.png) |
+| ![](screenshots/notifications.png) | ![](screenshots/auth.png) |
 
 Голосовой OSD не забирает фокус: распознанные фразы печатаются в активное поле. Модель `faster-whisper`
 запускается отдельным `uv`-скриптом и использует CUDA при наличии, иначе CPU.
 
-Экран блокировки: `Super+Escape` / `Super+L`, пароль проверяется через PAM.
-
-Окно пароля (`modules/auth/`) заменяет два системных диалога:
+Окно пароля (`modules/auth/`) заменяет три системных диалога:
 
 - **polkit** — когда `pkexec`, `systemctl`, GParted и другие операции просят права;
-- **gnome-keyring** — разблокировка и создание связки ключей при запуске приложений.
+- **gnome-keyring** — разблокировка и создание связки ключей при запуске приложений;
+- **SSH askpass** — парольная фраза ключа и подтверждения для `ssh`, `ssh-add` и `git`.
 
 ## Установка
 
-Системные пакеты: `python` 3.14, `gtk3`, `python-gobject`, `picom`, `pipewire` (`wpctl`, `pactl`), `lm_sensors`,
-`jq`, `copyq`, `st`, `chromium`, `xdotool`, шрифты JetBrainsMono Nerd Font и Noto Color Emoji.
+Системные пакеты: `python` 3.14, `gtk3`, `gtk-layer-shell`, `python-gobject`, `pipewire` (`wpctl`, `pactl`), `lm_sensors`,
+`jq`, `copyq`, `st`, `chromium`, `wl-clipboard`, `wtype`, `hyprlock`, `hyprsunset`, шрифты Inter и JetBrainsMono Nerd Font.
 
 ```sh
 python -m venv ~/.config/fabric/.venv
@@ -99,18 +94,9 @@ python -m venv ~/.config/fabric/.venv
 ~/.config/fabric/launch.sh
 ```
 
-i3:
+Хоткеи вызывают `action.sh <action>`:
 
-```
-exec --no-startup-id $HOME/.config/fabric/launch.sh
-bindsym $mod+d      exec --no-startup-id $HOME/.config/fabric/toggle-launcher.sh
-bindsym $mod+m      exec --no-startup-id $HOME/.config/fabric/toggle-music.sh
-bindsym $mod+s      exec --no-startup-id $HOME/.config/fabric/toggle-control.sh
-bindsym $mod+n      exec --no-startup-id $HOME/.config/fabric/toggle-notifications.sh
-bindsym $mod+c      exec --no-startup-id $HOME/.config/fabric/toggle-dayline.sh
-bindsym $mod+v      exec --no-startup-id $HOME/.config/fabric/toggle-voice.sh
-bindsym $mod+Escape exec --no-startup-id $HOME/.config/fabric/lock.sh
-```
+- `toggle-launcher`, `toggle-dayline`, `toggle-messages`, `toggle-voice`, `toggle-notifications`, `toggle-music`, `toggle-control`, `show-volume-osd`.
 
 ### Mock-режим для снимков
 
@@ -127,19 +113,11 @@ FABRIC_MOCK=1 ./launch.sh
 
 ```sh
 FABRIC_MOCK=1 ~/.config/fabric/.venv/bin/python test_mock.py
-```
-
-Блюр и анимации picom настраиваются только для окон с классом `Config.py`. Готовый конфиг лежит в
-[`picom.conf`](picom.conf) (picom v12+, backend `glx`):
-
-```sh
-ln -sf ~/.config/fabric/picom.conf ~/.config/picom/picom.conf
-pkill picom; picom -b
+FABRIC_MOCK=1 ~/.config/fabric/.venv/bin/python test_wayland.py
 ```
 
 ## Устройство
 
 `config.py` собирает модули из `modules/`: каждый — папка с классом `Module` (окна, логика, стили),
 данные берутся из `services/`, окна строятся на `shared/` (базовые окна, UI-кит). `style.css` — порядок
-подключения стилей, токены — `design.toml` / `styles/tokens.css`. Подробно — `ARCHITECTURE.md`.
-Подробно — в [ARCHITECTURE.md](ARCHITECTURE.md).
+подключения стилей, токены — `DESIGN.md` / `styles/tokens.css`. Подробно — в [ARCHITECTURE.md](ARCHITECTURE.md).

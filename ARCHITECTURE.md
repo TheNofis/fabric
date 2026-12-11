@@ -5,7 +5,7 @@
 собирает независимые модули, модули используют общие сервисы и UI-примитивы,
 а стили и конфигурация не смешиваются с системной логикой.
 
-Мы не копируем Tsumiki целиком: у нас один профиль рабочего стола, i3/X11,
+Мы не копируем Tsumiki целиком: у нас один профиль рабочего стола, Hyprland/Wayland,
 Fabric и собственная композиция по мотивам macOS. TOML-схема на сотни опций,
 универсальный plugin-loader и десятки абстракций появятся только при реальной
 необходимости.
@@ -15,56 +15,65 @@ Fabric и собственная композиция по мотивам macOS.
 ```text
 launch.sh
   └─ config.py                         entrypoint: Shell, Application actions, --check
-      ├─ services/                      источники данных (без GTK-виджетов)
+      ├─ services/                      источники данных и ОС-команды (без GTK-виджетов)
+      │   ├─ paths.py                   ROOT, SCRIPTS, DATA, STATE, RUNTIME_DIR
+      │   ├─ proc.py                    run, capture, copy_text, notify, open_terminal
       │   ├─ state.py                   State, PollingState, JsonState, parse_json
-      │   ├─ system.py                  ClockState, SystemState, NetworkState, KeyboardState
-      │   ├─ monitors.py                Monitor, xrandr discovery
+      │   ├─ system.py                  ClockState, SystemState, NetworkState, BacklightState, BatteryState, KeyboardState
+      │   ├─ monitors.py                Monitor, Hyprland IPC discovery
+      │   ├─ hyprland.py                Hyprland IPC: request, query, dispatch, Events (.socket2.sock)
+      │   ├─ audio.py                   PipeWire/PulseAudio управление (wpctl, pactl, pavucontrol) и devices()
+      │   ├─ network.py                 NetworkManager управление (nmcli) и парсер table()
+      │   ├─ display.py                 DisplayState: теплота через hyprsunset и пресеты
+      │   ├─ player.py                  Player: MPRIS по D-Bus сигналам + BlueZ MediaPlayer1
       │   ├─ bluez.py                   Bluez: дерево BlueZ по D-Bus (одно на shell): Bluetooth, control center, tether, music
       │   ├─ launcher.py                источники лаунчера: apps, calc, sites, power, commands, clipboard, emoji
-      │   ├─ pam.py                     проверка пароля через libpam (ctypes)
       │   ├─ polkit.py                  polkit authentication agent (D-Bus + PolkitAgent.Session)
       │   ├─ keyring.py                 gnome-keyring system prompter (D-Bus + Gcr.SecretExchange)
       │   ├─ askpass.py                 SSH_ASKPASS: askpass.sh → D-Bus → окно пароля
-      │   └─ tether.py                  тексты iPhone через tetherd (Messages и коды в уведомлениях)
-      ├─ shared/                        переиспользуемые UI-кирпичи (ui/month.py: MonthView + month_start/grid_days)
-      │   ├─ constants.py               пути и layout-метрики (gaps, bar height)
-      │   ├─ widgets.py                 text/line/stat/island, hover_reveal/slide, run/capture, day_label, audio helpers
-      │   └─ window.py                  MonitorWindow, PopupWindow
+      │   └─ tether.py                  тексты и hotspot iPhone через tetherd/hotspot.sh
+      ├─ shared/                        переиспользуемые UI-кирпичи (ui/: UI-кит панелей)
+      │   ├─ constants.py               layout-метрики из Hyprland gaps_out и bar height
+      │   ├─ widgets.py                 text/line/stat/island, hover_reveal/slide, day_label, иконки
+      │   └─ window.py                  MonitorWindow, OverlayWindow, PopupWindow, BarPanel, FocusPopup, Backdrop
       └─ modules/                       UI-модули: папка на модуль (см. «Контракт модуля»)
           ├─ base.py                    Module: абстрактный класс всех модулей
+          ├─ desktop_clock/             часы на обоях (bottom layer)
           ├─ calendar/                  календарь на каждом мониторе
           ├─ sysmon/                    панель системного монитора
-          ├─ sound/                     панель звука: выход/вход, громкость, устройство (logic: pactl → devices)
-          ├─ network/                   панель сети: Wi-Fi и Ethernet (logic: разбор nmcli)
+          ├─ sound/                     панель звука: выход/вход, громкость, устройство (services/audio.py)
+          ├─ network/                   панель сети: Wi-Fi и Ethernet (services/network.py)
           ├─ bluetooth/                 страница Bluetooth: питание, сопряжённые и найденные устройства (дерево — shell.bluez)
-          ├─ phone/                     страница iPhone: Bluetooth-линк tetherd вкл/выкл, его интернет (scripts/hotspot.sh), что телефон отдаёт
+          ├─ phone/                     страница iPhone: Bluetooth-линк tetherd, его интернет (Tether.set_hotspot), что телефон отдаёт
           ├─ claude/                    лимиты Claude: слот в баре + панель; данные — usage.py (поток в процессе)
-          ├─ display/                   яркость, контраст, гамма, теплота, пресеты
-          ├─ bar/                       status bar + tray; workspaces.py — i3 IPC в процессе; панели из shell.modules
-          ├─ music/                     music popup; player.py — MPRIS по D-Bus сигналам (logic: время, обложка)
-          ├─ volume_osd/                OSD: громкость и раскладка
+          ├─ display/                   яркость (BacklightState) и теплота (DisplayState), пресеты
+          ├─ control/                   Control Center (BarPanel со стеком страниц network/bluetooth/phone/display/sound)
+          ├─ bar/                       status bar + tray; workspaces.py — Hyprland IPC в процессе; панели из shell.modules
+          ├─ music/                     music popup; данные — services/player.py (logic: обложка)
+          ├─ volume_osd/                OSD: громкость, яркость, питание, iPhone, раскладка
           ├─ notifications/             popup + notification center
           │   ├─ record.py              NotificationRecord, чтение с шины, история на диске
           │   ├─ card.py                карточка (popup и история)
-          │   └─ hub.py                 NotificationHub: стек попапов, центр, таймауты, DND
+          │   └─ hub.py                 NotificationHub: стек попапов, центр, таймауты, dnd_state
           ├─ launcher/                  лаунчер (замена rofi); источники — services/launcher.py
           ├─ dayline/                   Super+C: календарь с заметками и напоминаниями
           │   ├─ times.py               разбор времени, шаг, повторы, «Today»: чистый Python
           │   ├─ store.py               Note, Notes (→ ~/.local/share/dayline/notes.json)
+          │   ├─ api.py                 D-Bus action `dayline` для dayline-mcp.py
           │   ├─ icloud.py              Sync с iCloud Reminders (pyicloud); вход: python -m modules.dayline.icloud login
           │   └─ window.py              панель
           ├─ messages/                  Super+T: тексты iPhone
           │   ├─ format.py              номера, дни, поиск: чистый Python
           │   └─ window.py              панель
           ├─ voice/                     оверлей голосового ввода
-          ├─ lock/                      экран блокировки
           └─ auth/                      окно пароля для polkit, gnome-keyring и ssh askpass
 
-scripts/                                 PipeWire, nmcli, GPU, голос → JSON-строки
+scripts/                                 PipeWire, nmcli, GPU, hotspot, uxplay, голос → JSON-строки
+action.sh                                вызов D-Bus экшенов шелла для хоткеев Hyprland
 style.css                                порядок @import = каскад: styles/{tokens,ui,base}.css, modules/*/style.css, styles/buttons.css
-design.toml, styles/tokens.css           токены визуальной системы
+DESIGN.md, styles/tokens.css             токены визуальной системы
 themes/                                  темы приложений в палитре шелла: discord/ (Vesktop), telegram/
-sites.toml                               сайты для лаунчера
+sites.toml                               сайты и SSH-хосты для лаунчера
 ```
 
 Зависимости идут только вниз: `config.py → modules → shared → services`.
@@ -85,7 +94,7 @@ modules/<name>/
 ```python
 class Dayline(Module):
     name = "dayline"
-    action = "toggle-dayline"          # D-Bus экшен (toggle-*.sh) → activate(), по умолчанию toggle окна
+    action = "toggle-dayline"          # D-Bus экшен (action.sh toggle-dayline) → activate(), по умолчанию toggle окна
 
     def build(self) -> list[DaylineWindow]:
         self.notes = Notes()
@@ -110,10 +119,10 @@ class Dayline(Module):
   `.venv/bin/python config.py --check`.
 
 **Новый модуль:** папка с `__init__.py` + `window.py` (+ `style.css`), класс `Module`,
-строка в `MODULES`, строка `@import` в `style.css`; для хоткея — `toggle-<name>.sh` и бинд i3.
+строка в `MODULES`, строка `@import` в `style.css`; для хоткея — вызов `action.sh <action>` в биндах Hyprland.
 
-Исключение из «зависимости вниз»: `services/launcher.py` берёт из `shared` пути и
-`run`/`copy_text`, потому что строки лаунчера сами запускают процессы и пишут в буфер.
+Исключение из «зависимости вниз»: `services/launcher.py` берёт из `services/paths.py`
+и `services/proc.py` пути, `run` и `copy_text`, что не нарушает иерархию слоёв.
 
 `launch.sh` запускает Fabric через `config.py`. Legacy Eww-файлы удалены; в
 runtime остаётся только Fabric implementation.
@@ -127,7 +136,7 @@ Notification manager перенесён на Fabric на уровне UI и life
 - `modules/notifications/record.py` читает уведомление с шины и хранит историю;
 - класс `Notifications(Module)` в `modules/notifications/__init__.py` собирает hub и отдаёт его окна;
 - `fabric.notifications.Notifications` принимает D-Bus notifications;
-- окна создаются как Fabric `X11Window` и входят в `Application("fabric-shell", ...)`.
+- окна создаются как Fabric `WaylandWindow` (gtk-layer-shell) и входят в `Application("fabric-shell", ...)`.
 
 Старый Eww D-Bus backend и его control scripts удалены. Текущий runtime
 уведомлений — только Fabric.
@@ -142,7 +151,7 @@ Notification manager перенесён на Fabric на уровне UI и life
 | `MODULES` в `config.py` | состав и порядок модулей | динамически загружать неизвестный код |
 | `scripts/` | адаптацию ОС к JSON/командам | знать GTK/Fabric widgets |
 | `style.css` | порядок стилей (каскад) | содержать правила модулей |
-| `design.toml` | цвета, размеры, spacing, typography, motion и layers | описывать поведение модулей |
+| `DESIGN.md`, `styles/tokens.css` | цвета, размеры, spacing, typography, motion и layers | описывать поведение модулей |
 
 ### Базовые классы (точки расширения)
 
@@ -154,7 +163,7 @@ Notification manager перенесён на Fabric на уровне UI и life
 | `JsonState(State)` | скрипт → JSON-строки, respawn, `stop_all()` | путь к скрипту и default |
 | `MonitorWindow` | окно на конкретном мониторе | содержимое |
 | `PopupWindow(MonitorWindow)` | popup/dialog, скрыт по умолчанию, `toggle()` | geometry, margin, child |
-| `OverlayWindow(MonitorWindow)` | всплывает без фокуса (OSD, попапы уведомлений), вне управления i3 | geometry, margin, child |
+| `OverlayWindow(MonitorWindow)` | всплывает без фокуса (OSD, попапы уведомлений), без захвата клавиатуры | geometry, margin, child |
 
 Новый источник данных с опросом:
 
@@ -166,8 +175,7 @@ class BatteryState(PollingState):
         return {"percent": int(Path("/sys/class/power_supply/BAT0/capacity").read_text())}
 ```
 
-Окна, которые появляются сами (не по клику), — только `OverlayWindow`: окно под
-управлением i3 при показе получает фокус, и i3 переносит курсор на его монитор.
+Окна, которые появляются сами (не по клику), — только `OverlayWindow`, чтобы не забирать фокус клавиатуры у активного окна.
 
 Панель, которую никто не видит, не работает: скрипты панели (`network.sh`, `sound.sh`, `gpu.sh`)
 запускаются на show и гасятся на hide, а обновления от общих потоков пропускаются, пока окно
@@ -182,7 +190,7 @@ UI-хелперы: `hover_reveal()` + `slide()` (раскрытие по нав�
 
 1. **State отдельно от view.** Скрипт или сервис публикует данные, модуль
    подписывается и обновляет виджеты.
-2. **Один источник истины.** i3, PipeWire, D-Bus и MPRIS вызываются в
+2. **Один источник истины.** Hyprland, PipeWire, NetworkManager, D-Bus и MPRIS вызываются в
    `scripts/` или `services/`, а не дублируются в UI-классах.
 3. **Модули независимы.** Модуль получает shell и возвращает окна; другой модуль он
    видит только через `shell.modules`, а не импортом.
@@ -210,10 +218,10 @@ modules/
   overview/                     будущий overview/quick settings
 services/
   state.py                      JsonState, ClockState, SystemState
-  monitors.py                   Monitor и xrandr discovery
+  monitors.py                   Monitor и Hyprland discovery
   audio.py, media.py            PipeWire/PulseAudio и MPRIS
   notifications.py              Fabric notification service
-  workspaces.py                 i3 workspace service
+  workspaces.py                 Hyprland workspace service (in-process IPC)
 shared/
   widgets.py                    text/stat/island и GTK helpers
   ui/                           UI-кит панелей (список компонентов в __init__.py), стили в styles/ui.css
@@ -299,11 +307,9 @@ watcher/timer, отсутствие блокирующего subprocess в GTK l
 анимации, stroke widths и z-layers остаются в design tokens. Команды ОС — в
 сервисах/скриптах.
 
-Фон один — `bg`, от него два уровня стекла: `bg_bar` (бар) и `bg_panel` (все
-остальные панели: попапы, лаунчер, OSD, уведомления, тултипы). Прозрачности
-задаются в `[opacity]` design.toml (`bar`, `panel`). `bg_critical` —
-единственное намеренное отличие: оно обозначает состояние critical, а не
-отдельную тему.
+Фон один — `@surface` в `styles/tokens.css` (`alpha(@glass, 0.16)` поверх blur/vibrancy Hyprland)
+для бара, всех панелей, попапов, лаунчера, OSD, уведомлений, тултипов и `st`. `bg_critical` —
+единственное намеренное отличие: оно обозначает состояние critical, а не отдельную тему.
 
 ```toml
 [shell]
