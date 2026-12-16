@@ -10,23 +10,24 @@ colors:
   neutral-bg: "#1C1C1E"
   neutral-glass: "#636366"
   surface: "rgba(99, 99, 102, 0.16)"
+  focus: "#82C4FF"
   neutral-view: "#161618"
   neutral-sidebar: "#202023"
   neutral-header: "#232326"
   neutral-popover: "#2C2C2E"
   neutral-fg: "#F5F5F7"
-  neutral-muted: "rgba(245, 245, 247, 0.70)"
-  neutral-hint: "rgba(245, 245, 247, 0.56)"
+  neutral-muted: "rgba(245, 245, 247, 0.78)"
+  neutral-hint: "rgba(245, 245, 247, 0.66)"
   neutral-border: "rgba(255, 255, 255, 0.10)"
-  accent-text: "#409CFF"
-  accent-fill-hover: "#0A78E8"
+  accent-text: "#78BBFF"
+  accent-fill-hover: "#0065CD"
   shadow-low: "rgba(0, 0, 0, 0.35)"
   shadow-mid: "rgba(0, 0, 0, 0.40)"
   shadow-high: "rgba(0, 0, 0, 0.45)"
   shadow-modal: "rgba(0, 0, 0, 0.50)"
   success: "#30D158"
   warning: "#FF9F0A"
-  critical: "#FF453A"
+  critical: "#FFA097"
   critical-fill: "#D93A30"
   info: "#64D2FF"
 typography:
@@ -119,8 +120,10 @@ Fabric Graphite is a modern, dark-mode desktop design system built on Apple Grap
 
 **Key Characteristics:**
 - **State-Driven Color**: Every hue carries operational meaning (green = online/focus, red = overheat/critical, orange = idle/warning, cyan = caps/info, blue = active action). Color is never used for mere decoration (except six subdued person tints in `Messages` avatars).
-- **Translucent Glass & Tonal Hierarchy**: The shell uses one shared translucent glass material (`@surface`: `rgba(99, 99, 102, 0.16)`) over Hyprland's blur vibrancy (`vibrancy = 0.35`) for bar islands, popups, OSDs, dialogs, and `st`, while `DesktopClock` dims to `0.12` opacity whenever a centered overlay opens over it. External app themes (Telegram, Discord) map to the five-tier neutral system (`#121214`, `#161618`, `#1C1C1E`, `#202023`, `#2C2C2E`).
-- **Physical Deceleration**: Natural Apple-inspired deceleration motion curve (`cubic-bezier(0.32, 0.72, 0, 1)`), landing transitions instantly on press and easing back smoothly.
+- **Glass surfaces** use the same 16% gray tint (`@surface`) on the bar, panels, OSDs, dialogs and terminal. Keep the wallpaper visible through Hyprland blur. The wallpaper clock uses a soft black text shadow and dims to 12% opacity behind centered overlays.
+- **Keyboard focus** uses a 2px `@focus` ring on controls and a matching border on text fields. Destructive controls show a confirmation label and disarm on focus loss or dismissal.
+- **Motion** follows the GTK animation setting. With animations disabled, meters and selection indicators jump to the final value.
+- **Compact screens** use tighter bar spacing below 1280 logical pixels. Below 1100, the clock tooltip carries the date. Long menus scroll within the available monitor height.
 - **Consistent Inset Lighting & Concentric Radii**: Inset top highlights (`box-shadow: inset 0 1px rgba(255, 255, 255, 0.07)`) emulate overhead light, and inner elements compute `outer_radius - padding` (`12 - 5 = 7px`, `20 - 10 = 10px`, `22 - 7 = 15px`, `24 - 12 = 12px`).
 
 ## Colors
@@ -137,15 +140,15 @@ The palette is anchored in deep graphite grays with calibrated Apple system hues
 - **Header Surface** (`#232326`): Window titlebars, top navigation bars, and column headers.
 - **Popover Overlay** (`#2C2C2E`): Floating menus, contextual popouts, and elevated tooltips.
 - **Primary Text** (`#F5F5F7`): High-contrast foreground for body text, headers, and active labels (st color15).
-- **Muted Text** (`rgba(245, 245, 247, 0.70)`): Subdued metadata, secondary labels, and inactive channels.
-- **Hint Text** (`rgba(245, 245, 247, 0.56)`): Entry placeholders and low-emphasis secondary hints.
+- **Muted Text** (`rgba(245, 245, 247, 0.78)`): Subdued metadata, secondary labels, and inactive channels.
+- **Hint Text** (`rgba(245, 245, 247, 0.66)`): Entry placeholders and low-emphasis secondary hints.
 - **Card Fill** (`rgba(255, 255, 255, 0.06)`): Translucent card surfaces and text entry fields.
 - **Hairline Border** (`rgba(255, 255, 255, 0.10)`): Crisp 1px structural outlines and component separators.
 
 ### Semantic
 - **Online / Success Green** (`#30D158` / `#7DDB8B`): Active presence, Spotify playback, and healthy system status.
 - **Idle / Warning Yellow** (`#FF9F0A` / `#FFD66B`): Idle status, warning thresholds, and flagged items.
-- **Critical / Danger Red** (`#FF453A` / `#D93A30`): Do Not Disturb, errors, destructive actions, and alerts.
+- **Critical / Danger Red** (`#FFA097` / `#D93A30`): Do Not Disturb, errors, destructive actions, and alerts.
 
 ### Named Rules
 **The Color Means State Rule.** No color is used as arbitrary decoration or section tinting. If an element is colored, it communicates state (focus, error, alert, activity, or primary commitment).
@@ -194,7 +197,7 @@ Surfaces rely on tonal layering and subtle top hairlines rather than heavy drop 
 
 ### Buttons
 - **Shape:** Full pill (`999px` radius).
-- **Primary:** Background `#0071E3`, white text, hover `#0A84FF`, active `#005BB5`.
+- **Primary:** Background `#0071E3`, white text, hover `#0065CD`, active `#005BB5`.
 - **Secondary:** Background `rgba(255, 255, 255, 0.10)`, text `#F5F5F7`, hover `rgba(255, 255, 255, 0.16)`.
 - **Transition:** `160ms cubic-bezier(0.32, 0.72, 0, 1)`.
 
@@ -206,7 +209,7 @@ Surfaces rely on tonal layering and subtle top hairlines rather than heavy drop 
 ### Toggles / Switches
 - **Shape:** `999px` capsule.
 - **Off Track:** `rgba(255, 255, 255, 0.18)`.
-- **On Track:** `#0071E3` (hover `#0A84FF`).
+- **On Track:** `#0071E3` (hover `#0065CD`).
 - **Thumb:** Pure white circle with soft shadow.
 
 ## Do's and Don'ts
