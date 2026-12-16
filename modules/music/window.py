@@ -16,7 +16,7 @@ from modules.music.logic import local_art_path
 from services.monitors import Monitor
 from services.player import Player, clock
 from shared.constants import POPUP_TOP
-from shared.ui import meter
+from shared.ui import icon_button, meter
 from shared.widgets import cursor, flag, line, text
 from shared.window import Centered, PopupWindow
 
@@ -65,7 +65,7 @@ class MusicWindow(PopupWindow):
         seek_area.connect("leave-notify-event", lambda _w, event: (event.detail != Gdk.NotifyType.INFERIOR and flag(self.progress, "hover", False)) or False)
         seek_area.connect("button-press-event", lambda widget, event: event.button == 1 and (self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True))
         seek_area.connect("motion-notify-event", lambda widget, event: bool(event.state & Gdk.ModifierType.BUTTON1_MASK) and (self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True))
-        seek_area.set_tooltip_text("Click or drag to seek")
+        seek_area.set_tooltip_text("Click, drag or press ← / → to seek")
         self.source.connect("clicked", control(music.switch))
         popup = Box(
             orientation="v",
@@ -83,7 +83,7 @@ class MusicWindow(PopupWindow):
                             h_expand=True,
                             children=[Box(spacing=6, children=[self.status, self.source]), self.track, self.artist],
                         ),
-                        cursor(Button(label="×", style_classes=("music-close",), tooltip_text="Close", on_clicked=lambda *_: self.hide()), "pointer"),
+                        icon_button("×", lambda *_: self.hide(), "music-close", tooltip="Close"),
                     ],
                 ),
                 Box(
@@ -91,9 +91,9 @@ class MusicWindow(PopupWindow):
                     h_align="center",
                     style_classes=("music-controls",),
                     children=[
-                        cursor(Button(label="󰒮", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.previous)), "pointer"),
+                        icon_button("󰒮", lambda *_: music.previous(), "music-button", "music-control-icon", tooltip="Previous"),
                         self.play,
-                        cursor(Button(label="󰒭", style_classes=("music-button", "music-control-icon"), on_clicked=control(music.next)), "pointer"),
+                        icon_button("󰒭", lambda *_: music.next(), "music-button", "music-control-icon", tooltip="Next"),
                     ],
                 ),
                 Box(
@@ -149,6 +149,7 @@ class MusicWindow(PopupWindow):
         self.track.set_tooltip_text(self.track.get_text())
         self.artist.set_text(str(value.get("artist", "Unknown artist")))
         self.set_art(local_art_path(str(value.get("art", ""))))
+        self.play.get_accessible().set_name("Pause" if status == "Playing" else "Play")
         self.play.set_label("󰏤" if status == "Playing" else "󰐊")
         self.length = max(int(value.get("length", 1)), 1)
         self.duration.set_text(str(value.get("duration", "0:00")))

@@ -27,7 +27,7 @@ from shared.constants import CONTENT_GAP
 from shared.ui import Confirm, DateHeading, Glider, HintEntry, MonthView, icon_button, input_box, lift_inner
 from shared.ui.month import grid_days, month_start
 from shared.widgets import css, cursor, flag, line, relative, slide, text, wrapped
-from shared.window import FocusPopup, focused_monitor
+from shared.window import FocusPopup, PopupScroll, focused_monitor
 
 PRIORITY_MARK = {9: "!", 5: "!!", 1: "!!!"}  # Apple: 9 low, 5 medium, 1 high
 PRIORITY_CYCLE = [0, 9, 5, 1]
@@ -83,6 +83,7 @@ class DaylineWindow(FocusPopup):
         self.entry = self.composer.entry
         self.time = Entry(style_classes=("dayline-time-entry",))
         self.time.set_placeholder_text("time")
+        self.time.get_accessible().set_name("Reminder time")
         self.time.set_width_chars(5)
         self.time.set_max_length(5)
         self.time.set_alignment(1)
@@ -134,11 +135,12 @@ class DaylineWindow(FocusPopup):
             for signal in ("focus-in-event", "focus-out-event"):  # after: has_focus is updated by then
                 entry.connect_after(signal, lambda *_: self.render_caption())
 
-        scroller = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.list, v_expand=True)
+        scroller = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.list, v_expand=True, propagate_height=False)
         scroller.set_size_request(-1, 120)  # gives way to the picker; the month column sets the height
+        self.next_scroll = PopupScroll(self.upcoming, -1)
         self.month_box = Box(orientation="v", spacing=6, style_classes=("dayline-month",), children=[
             self.grid,
-            Box(orientation="v", spacing=6, style_classes=("dayline-next",), children=[text("Up next", "dayline-section", xalign=0), self.upcoming]),
+            Box(orientation="v", spacing=6, style_classes=("dayline-next",), children=[text("Up next", "dayline-section", xalign=0), self.next_scroll]),
         ])
         month_scroll = EventBox(events="scroll", child=self.month_box, on_scroll_event=self.on_scroll)
         panel = Box(orientation="v", spacing=14, style_classes=("dayline",), children=[
@@ -154,7 +156,9 @@ class DaylineWindow(FocusPopup):
                 ]),
             ]),
         ])
-        super().__init__(monitor, "fabric-dayline", panel, drop=6, width=min(700, monitor.width - CONTENT_GAP * 2))
+        self.scroll = PopupScroll(panel, -1)
+        super().__init__(monitor, "fabric-dayline", self.scroll, drop=6, width=min(700, monitor.width - CONTENT_GAP * 2))
+        self.move_to_monitor(monitor)
         self.connect("show", lambda *_: self.open())
         clock.subscribe(self.on_clock)
         notes.subscribe(lambda *_: self.get_visible() and self.render())  # an iCloud round while closed: open() renders
@@ -162,6 +166,10 @@ class DaylineWindow(FocusPopup):
     def move_to_monitor(self, monitor: Monitor | None) -> None:
         super().move_to_monitor(monitor)
         if monitor is not None:
+            available = monitor.height - monitor.height // self.drop - CONTENT_GAP
+            flag(self.month_box, "compact", available < 440)
+            self.next_scroll.set_max_content_height(max(48, available - 390))
+            self.scroll.set_max_content_height(available)
             self.set_size_request(min(700, monitor.width - CONTENT_GAP * 2), -1)
 
     def open(self) -> None:
@@ -298,7 +306,7 @@ class DaylineWindow(FocusPopup):
         for h, button in enumerate(self.hours):
             flag(button, "selected", bool(current) and int(current[:2]) == h)
             flag(button, "past", self.selected == self.today and h < self.now.hour)
-        for m, button in zip((0, 15, 30, 45), self.minutes):
+        for m, button in zip((0, 15, 30, 45), self.minutes, strict=True):
             flag(button, "selected", bool(current) and int(current[3:]) == m)
 
     def step(self, minutes: int) -> None:
@@ -486,7 +494,7 @@ class DaylineWindow(FocusPopup):
             child=Box(spacing=8, children=[content, remove]),
             on_clicked=lambda *_: on_click(note),
         ), "pointer")
-        Confirm(remove, lambda: self.delete(note), lambda on: remove.set_tooltip_text("Click again to delete" if on else "Delete"), area=row)
+        Confirm(remove, lambda: self.delete(note), area=row)
         lift_inner(row)
         flag(row, "past", bool(note.when and note.when <= self.now) or bool(note.day and date.fromisoformat(note.day) < self.today))
         flag(row, "done", bool(note.done))

@@ -80,7 +80,11 @@ class NotificationCard(EventBox):
         if center or record.persistent:  # never expires: nothing to count down
             progress.hide()
             progress.set_no_show_all(True)
-        title = wrapped(record.title, "notification-title", chars=32)
+        summary = record.title or ("Open notification" if center and record.action else "")
+        title: Gtk.Widget = wrapped(summary, "notification-title", chars=32)
+        if center and record.action:
+            title = cursor(Button(child=title, style_classes=("notification-open",), on_clicked=lambda *_: activate(record, record.action)))
+            title.get_accessible().set_name(f"{record.app} · {summary}")
         self.body = body = wrapped("", "notification-body", chars=45)
         body.set_markup(body_markup(record.body))
         buttons: list[Gtk.Widget] = []
@@ -99,8 +103,12 @@ class NotificationCard(EventBox):
                     for action, label in record.buttons
                 ],
             )
+            for child, (_, label) in zip(row.get_children(), record.buttons, strict=True):
+                child.get_accessible().set_name(label)
             row.set_homogeneous(True)  # Fabric's Box ignores homogeneous=True in __init__
             buttons.append(row)
+        dismiss = cursor(Button(label="×", style_classes=("notification-close",), tooltip_text="Dismiss", on_clicked=lambda *_: close(record)))
+        dismiss.get_accessible().set_name("Dismiss notification")
         card = Box(
             orientation="v",
             spacing=4,
@@ -122,7 +130,7 @@ class NotificationCard(EventBox):
                                     children=[
                                         # with an avatar in front, the app icon shrinks next to the app name
                                         *((Gtk.Image.new_from_pixbuf(record.icon.scale_simple(14, 14, GdkPixbuf.InterpType.BILINEAR)),) if record.avatar and record.icon else ()),
-                                        *((text(app_name(record.app), "notification-app", xalign=0),) if app_name(record.app) else ()),
+                                        *((line(app_name(record.app), "notification-app", chars=16),) if app_name(record.app) else ()),
                                         *((text("Urgent", "notification-urgent"),) if record.urgency == 2 else ()),
                                     ],
                                 ),
@@ -131,7 +139,7 @@ class NotificationCard(EventBox):
                         ),
                         # the center's day headings carry the day, so a card there says only the time
                         text(f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, mock.now()), "notification-time"),
-                        cursor(Button(label="×", style_classes=("notification-close",), on_clicked=lambda *_: close(record)), "pointer"),
+                        dismiss,
                     ],
                 ),
                 body,
@@ -141,7 +149,7 @@ class NotificationCard(EventBox):
             ],
         )
         super().__init__(
-            events=("button-press", "button-release", "enter-notify", "leave-notify"),  # hover: the center shows × only then
+            events=("button-press", "button-release", "enter-notify", "leave-notify"),
             child=card,
             style_classes=("notification-card",),
         )

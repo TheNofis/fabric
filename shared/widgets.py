@@ -250,7 +250,11 @@ def hover_reveal(child: Gtk.Widget, revealer: Revealer, **kwargs: Any) -> EventB
 
     def on_enter(*_: Any) -> bool:
         cancel()
-        revealer.reveal()
+        bar = child.get_toplevel()
+        # On narrow outputs the tooltip carries the detail instead of pushing the tray off screen.
+        extra = revealer.get_child().get_preferred_width()[1] - revealer.get_preferred_width()[0]
+        if bar.get_preferred_width()[0] + extra <= bar.monitor.width:
+            revealer.reveal()
         return False
 
     def on_leave(_widget: Gtk.Widget, event: Gdk.EventCrossing) -> bool:

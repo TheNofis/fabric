@@ -3,7 +3,8 @@
   font-family: "Inter Variable", sans-serif;
   font-weight: 300;
   letter-spacing: -0.02em;
-  color: alpha(white, 0.82);
+  color: alpha(white, 0.90);
+  text-shadow: 0 1px 3px alpha(black, 0.85);
 }
 .desktop-clock-time { font-size: 160px; }
 .desktop-clock-date { font-size: 40px; margin-top: 160px; }  /* the blank line conky had between them */

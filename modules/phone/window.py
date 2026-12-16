@@ -42,11 +42,13 @@ class PhonePage(Box):
         self.state = big_value()
         self.detail = text("", "ui-detail", xalign=0)
         self.switch = switch(self.on_switch)
+        self.switch.get_accessible().set_name("iPhone connection")
         self.charge = stat_value()
         self.charge_meter = meter("thin")
         self.battery = detail_row("Battery", self.charge, self.charge_meter)
 
         self.net_switch = switch(self.on_internet)
+        self.net_switch.get_accessible().set_name("iPhone internet sharing")
         self.net_detail = text("", "ui-detail", xalign=0)
         self.internet = Box(orientation="v", spacing=6, children=[header("Internet", self.net_switch), self.net_detail])
 

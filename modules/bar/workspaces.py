@@ -11,11 +11,11 @@ from services.state import State
 
 
 def hyprland_workspaces(workspaces: list[dict[str, Any]], monitors: list[dict[str, Any]], urgent: set[int]) -> list[dict[str, Any]]:
-    """value: [{name, focused, visible, urgent, output}]; special workspaces (negative ids) are left out."""
+    """value: [{id, name, focused, visible, urgent, output}]; special workspaces (negative ids) are left out."""
     shown = {m["activeWorkspace"]["id"] for m in monitors}
     focused = next((m["activeWorkspace"]["id"] for m in monitors if m.get("focused")), None)
     return [
-        {"name": w["name"], "focused": w["id"] == focused, "visible": w["id"] in shown,
+        {"id": w["id"], "name": w["name"], "focused": w["id"] == focused, "visible": w["id"] in shown,
          "urgent": w["id"] in urgent and w["id"] != focused, "output": w["monitor"]}
         for w in sorted(workspaces, key=lambda w: w["id"]) if w["id"] > 0
     ]
@@ -59,10 +59,10 @@ class Workspaces(State):
         return False
 
 
-def focus(workspace: str) -> None:
-    """Switch to a workspace by name (a bar button) or step to prev/next on this output (scroll)."""
-    target = {"prev_on_output": "m-1", "next_on_output": "m+1"}.get(workspace, f"name:{workspace}")
-    hyprland.dispatch(f"hl.dsp.focus({{ workspace = {hyprland.lua_string(target)} }})")
+def focus(workspace: int | str) -> None:
+    """Buttons use numeric IDs, scrolling uses a monitor-relative selector."""
+    target = str(workspace) if isinstance(workspace, int) else hyprland.lua_string(workspace)
+    hyprland.dispatch(f"hl.dsp.focus({{ workspace = {target} }})")
 
 
 def check() -> None:
@@ -70,7 +70,7 @@ def check() -> None:
     spaces = [{"id": 5, "name": "5", "monitor": "HDMI-A-1"}, {"id": 2, "name": "2", "monitor": "DP-1"},
               {"id": 1, "name": "1", "monitor": "DP-1"}, {"id": -98, "name": "special:magic", "monitor": "DP-1"}]
     assert hyprland_workspaces(spaces, monitors, {1, 2}) == [
-        {"name": "1", "focused": False, "visible": False, "urgent": True, "output": "DP-1"},
-        {"name": "2", "focused": True, "visible": True, "urgent": False, "output": "DP-1"},
-        {"name": "5", "focused": False, "visible": True, "urgent": False, "output": "HDMI-A-1"}]
+        {"id": 1, "name": "1", "focused": False, "visible": False, "urgent": True, "output": "DP-1"},
+        {"id": 2, "name": "2", "focused": True, "visible": True, "urgent": False, "output": "DP-1"},
+        {"id": 5, "name": "5", "focused": False, "visible": True, "urgent": False, "output": "HDMI-A-1"}]
     assert [relevant(e) for e in ("workspacev2", "focusedmon", "activewindow", "windowtitle", "reconnect")] == [True, True, False, False, True]

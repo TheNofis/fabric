@@ -7,7 +7,7 @@
 .ui-row.bt-on .ui-row-title { font-weight: 500; }
 .bt-icon { font-size: 15px; }
 .bt-battery, .bt-status { color: @muted; font-size: 11px; }
-.bt-hint { color: @muted; font-size: 11px; margin-left: 2px; }
+.bt-hint { color: @muted; font-size: 12px; margin-left: 2px; }
 .bt-hint.failed { color: @critical; }
 .bt-empty { margin-top: -2px; }
 .bt-options { margin: 2px 0 6px; }

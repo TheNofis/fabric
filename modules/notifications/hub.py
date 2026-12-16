@@ -27,7 +27,7 @@ from shared.constants import CONTENT_GAP, POPUP_TOP
 from shared.ui import Confirm
 from services.proc import copy_text
 from shared.widgets import cursor, day_label, flag, line, slide, text
-from shared.window import BarPanel, Centered, OverlayWindow, PopupWindow, focused_monitor
+from shared.window import BarPanel, Centered, OverlayWindow, PopupScroll, PopupWindow, focused_monitor
 
 MAX_POPUPS = 4
 MAX_HISTORY = 50
@@ -72,6 +72,7 @@ class NotificationHub:
             style_classes=("notification-action", *(('active',) if self.dnd else ())),
             on_clicked=lambda *_: self.toggle_dnd(),
         ), "pointer")
+        self.dnd_button.get_accessible().set_name("Disable Focus" if self.dnd else "Enable Focus")
         self.dnd_button.set_tooltip_text("Do not disturb: on" if self.dnd else "Do not disturb: off")
         # clearing is unrecoverable: the first click grows the icon into a red "Clear N?" pill, the second clears
         self.clear_label = text("", "notification-clear-label")
@@ -81,6 +82,7 @@ class NotificationHub:
             tooltip_text="Clear all",
             style_classes=("notification-action", "notification-clear"),
         ), "pointer")
+        self.clear_button.get_accessible().set_name("Clear all notifications")
         self.clear_confirm = Confirm(self.clear_button, self.clear, self.on_arm_clear)
         self.clear_button.set_sensitive(False)
         for button in (self.dnd_button, self.clear_button):
@@ -111,13 +113,14 @@ class NotificationHub:
                 ),
             ],
         )
+        self.popup_scroll = PopupScroll(self.popups, monitor.height - POPUP_TOP - CONTENT_GAP)
         self.popup_window = OverlayWindow(
             monitor,
             title="fabric-notification-popups",
             anchor="top right",
             margin=(POPUP_TOP, CONTENT_GAP, 0, 0),
             size=(380, -1),
-            child=self.popups,
+            child=self.popup_scroll,
         )
         class CenterWindow(PopupWindow):
             def move_to_monitor(self, mon: Monitor | None) -> None:
@@ -242,6 +245,7 @@ class NotificationHub:
             revealer.reveal()  # animates only if the window is already mapped
             if target := focused_monitor():
                 self.popup_window.move_to_monitor(target)
+                self.popup_scroll.set_max_content_height(target.height - POPUP_TOP - CONTENT_GAP)
             self.popup_window.show_all()  # a handful of popups, cheap
             if not record.persistent:
                 self.arm(record.id, timeout / 1000, timeout / 1000)
@@ -312,6 +316,7 @@ class NotificationHub:
         # Confirm disarms after 3s or when the pointer leaves the button; closing the center does too
         if on:
             self.clear_label.set_text(f"Clear {len(self.records)}?")
+        self.clear_button.get_accessible().set_name(self.clear_label.get_text() if on else "Clear all notifications")
         self.clear_reveal.set_reveal_child(on)
         self.clear_button.set_tooltip_text(None if on else "Clear all")
 
@@ -374,6 +379,7 @@ class NotificationHub:
             DND_FILE.touch() if self.dnd else DND_FILE.unlink(missing_ok=True)
         self.dnd_label.set_text("󰂛" if self.dnd else "󰂚")
         flag(self.dnd_button, "active", self.dnd)
+        self.dnd_button.get_accessible().set_name("Disable Focus" if self.dnd else "Enable Focus")
         self.dnd_button.set_tooltip_text("Do not disturb: on" if self.dnd else "Do not disturb: off")
         self.dnd_state.emit(self.dnd)
 

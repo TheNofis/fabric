@@ -3,7 +3,7 @@ what is coming (and what was missed) at a glance; a click opens that day in Dayl
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from fabric.widgets.box import Box

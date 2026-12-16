@@ -6,12 +6,11 @@ from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
-from fabric.widgets.entry import Entry
 
 from modules.display.logic import shown
 from services.display import LIMITS, NEUTRAL, DisplayState
 from services.system import BacklightState
-from shared.ui import Confirm, Slider, big_value, button, check, header, icon_button, input_box, list_row, page_kwargs, row_list, slider
+from shared.ui import Confirm, HintEntry, Slider, big_value, button, check, header, icon_button, input_box, list_row, page_kwargs, row_list, slider
 from shared.widgets import brightness_icon, cursor, flag, text, wrapped
 
 LABELS = {"brightness": "Brightness", "warmth": "Warmth"}
@@ -34,6 +33,7 @@ class DisplayPage(Box):
             low, high = LIMITS[key]
             scale = slider(f"display-{key}", min_value=low, max_value=high, on_change=lambda value, k=key: self.on_slide(k, value),
                            increments=(100 if key == "warmth" else 1, 10), digits=0, has_origin=key == "brightness")
+            scale.get_accessible().set_name(LABELS[key])
             self.scales[key] = scale
             self.values[key] = text("", "display-value")
             self.rows[key] = Box(orientation="v", children=[
@@ -42,14 +42,16 @@ class DisplayPage(Box):
         self.list = row_list()
         self.update_button = cursor(Button(label="Update", style_classes=("display-link",), on_clicked=lambda *_: self.store(state.value["active"])), "pointer")
         self.empty = wrapped("Save the current look to switch back to it in one click.", "ui-detail", chars=36)
-        self.name_entry = Entry(placeholder="New preset", max_length=24, h_expand=True, style_classes=("ui-field-entry", "display-name"))
+        name = HintEntry("New preset", "ui-field-entry", "display-name")
+        self.name_entry = name.entry
+        self.name_entry.set_max_length(24)
         self.name_entry.connect("activate", lambda *_: self.store(self.name_entry.get_text()))
         self.name_entry.connect("changed", lambda *_: self.sync_save())
         self.save_button = button("Save", lambda *_: self.store(self.name_entry.get_text()), primary=True)
         for widget in (self.edited, self.reset_button, self.update_button, self.empty, self.rows["brightness"]):
             widget.set_no_show_all(True)
 
-        form = input_box(Box(spacing=8, children=[self.name_entry, self.save_button]), self.name_entry, classes=("ui-field", "display-form"))
+        form = input_box(Box(spacing=8, children=[name, self.save_button]), self.name_entry, classes=("ui-field", "display-form"))
         super().__init__(**page_kwargs(), children=[
             Box(orientation="v", spacing=10, children=[
                 Box(orientation="v", children=[
@@ -93,7 +95,7 @@ class DisplayPage(Box):
             return
         value, brightness = self.state.value, self.backlight.value
         settings = {**value["settings"], "brightness": brightness or 0}
-        for key, scale in self.scales.items():
+        for key in self.scales:
             self.values[key].set_text(shown(key, settings[key]))
         self.rows["brightness"].set_visible(brightness is not None)
         for key, scale in self.scales.items():
@@ -127,6 +129,5 @@ class DisplayPage(Box):
             on_clicked=lambda *_: self.state.apply(name),
             tooltip=f"Apply {name}" if not selected else f"Restore {name}",
         )
-        # one click arms (red glyph), a second deletes; leaving the row or 3s disarms
-        Confirm(delete, lambda: self.state.delete(name), lambda on: delete.set_tooltip_text("Click again to delete" if on else f"Delete {name}"), area=row)
+        Confirm(delete, lambda: self.state.delete(name), area=row)
         return row

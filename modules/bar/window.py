@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from fabric.widgets.box import Box
@@ -46,6 +47,8 @@ class WorkspacesView(EventBox):
         if mine == self.shown:
             return
         self.shown = mine
+        self.set_no_show_all(not mine)
+        self.set_visible(bool(mine))
         buttons = []
         for workspace in mine:
             classes = ["ws"]
@@ -55,7 +58,7 @@ class WorkspacesView(EventBox):
                 cursor(Button(
                     label=name,
                     style_classes=classes,
-                    on_clicked=lambda _button, workspace_name=name: focus(workspace_name),
+                    on_clicked=lambda _button, workspace_id=workspace["id"]: focus(workspace_id),
                 ), "pointer")
             )
         self.buttons.children = buttons
@@ -63,8 +66,7 @@ class WorkspacesView(EventBox):
 
     @staticmethod
     def on_scroll(_widget: Gtk.Widget, event: Gdk.EventScroll) -> bool:
-        command = "prev_on_output" if scroll_up(event) else "next_on_output"
-        focus(command)
+        focus("m-1" if scroll_up(event) else "m+1")
         return True
 
 class Tray(Box):
@@ -164,10 +166,11 @@ class Bar(MonitorWindow):
         control: Any,
         notifications: Any,
     ):
-        temp = text("0°", "value")
+        compact = monitor.width < 1280
+        temp = text("0°", "value", "w-temp")
         temp_stat = stat("󰔏", temp)
         cpu = text("0%", "value", "w-pct")
-        used = text("0.0G", "value")
+        used = text("0.0G", "value", "w-ram")
         total = text("", "muted")
         memory_revealer = slide(total, "right")
         memory_btn = cursor(Button(
@@ -181,7 +184,7 @@ class Bar(MonitorWindow):
         date = text("", "muted")
         time = text("", "time")
         clock_widget = cursor(Button(
-            child=Box(spacing=8, style_classes=("clock",), children=[date, time]),
+            child=Box(spacing=8, style_classes=("clock",), children=[time] if monitor.width < 1100 else [date, time]),
             style_classes=("bar-slot",),
             tooltip_text="Calendar",
             on_clicked=lambda widget: calendar.toggle_at(widget),
@@ -220,6 +223,7 @@ class Bar(MonitorWindow):
             tooltip_text="Control Center (Super+S) · Scroll: volume · Middle-click: mute",
             on_clicked=lambda button: control.toggle_at(button),
         ), "pointer")
+        cluster.get_accessible().set_name("Control Center")
         cluster.add_events(Gdk.EventMask.SCROLL_MASK)
         cluster.connect("scroll-event", lambda _widget, event: set_volume("5%+" if scroll_up(event) else "5%-") or True)
         cluster.connect("button-press-event", lambda _widget, event: event.button == 2 and (toggle_mute() or True))
@@ -243,6 +247,11 @@ class Bar(MonitorWindow):
             center_children=workspaces_view,
             end_children=right,
         )
+        if compact:
+            flag(content, "compact", True)
+            left.set_spacing(12)
+            right.set_spacing(10)
+            stats.set_spacing(12)
         super().__init__(
             monitor,
             title=f"fabric-bar-{monitor.name}",
@@ -260,6 +269,7 @@ class Bar(MonitorWindow):
             cpu.set_text(f"{value['cpu']:.0f}%")
             used.set_text(f"{value['used'] / GIB:.1f}G")
             total.set_text(f"of {value['total'] / GIB:.0f}G")
+            memory_btn.set_tooltip_text(f"System Monitor · {used.get_text()} {total.get_text()}")
 
         def update_audio(value: dict[str, Any]) -> None:
             muted, volume = bool(value.get("muted")), int(value.get("vol", 0))
@@ -304,7 +314,13 @@ class Bar(MonitorWindow):
             caps.set_visible(bool(value.get("caps")))
 
         self.show_all()
-        clock.subscribe(lambda now: (date.set_text(now.strftime("%a %d %b")), time.set_text(now.strftime("%H:%M"))))
+
+        def update_clock(now: datetime) -> None:
+            date.set_text(now.strftime("%a %d %b"))
+            time.set_text(now.strftime("%H:%M"))
+            clock_widget.set_tooltip_text(now.strftime("Calendar · %A %d %B"))
+
+        clock.subscribe(update_clock)
         system.subscribe(update_system)
         audio.subscribe(update_audio)
         network.subscribe(update_network)

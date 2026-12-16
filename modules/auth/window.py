@@ -15,9 +15,10 @@ from fabric.widgets.entry import Entry
 from gi.repository import Gtk
 
 from services.monitors import Monitor
+from shared.constants import CONTENT_GAP
 from shared.ui import button, icon_button, password_entry, password_field
 from shared.widgets import cursor, flag, say, text, wrapped
-from shared.window import Centered, PopupWindow, focused_monitor
+from shared.window import Centered, PopupScroll, PopupWindow, focused_monitor
 
 
 def _password_entry(on_activate: Any, *extra: Gtk.Widget) -> tuple[Entry, Gtk.Widget]:
@@ -34,10 +35,10 @@ class AuthWindow(PopupWindow):
         self.agent: Any = None
         self.failure, self.busy, self.caps, self.layout = "", False, False, "US"
         self.revealed = False
-        self.title = text("", "auth-title")
+        self.title = wrapped("", "auth-title", chars=36, xalign=0.5)
         self.message = wrapped("", "auth-message", chars=40, xalign=0.5)
         self.message.set_justify(Gtk.Justification.CENTER)
-        self.label = text("", "auth-label")
+        self.label = wrapped("", "auth-label", chars=40, xalign=0.5)
         for label in (self.message, self.label):
             label.set_no_show_all(True)
         self.layout_badge = text("US", "auth-layout")
@@ -47,7 +48,7 @@ class AuthWindow(PopupWindow):
         self.choice = cursor(Gtk.CheckButton(), "pointer")
         self.choice.get_style_context().add_class("auth-check")
         self.choice.set_no_show_all(True)
-        self.hint = text("", "auth-hint")
+        self.hint = wrapped("", "auth-hint", chars=40, xalign=0.5)
         self.hint.set_no_show_all(True)
         self.cancel_button = button("Cancel", lambda *_: self.hide())
         self.ok_button = button("Authenticate", lambda *_: self._submit(), primary=True)
@@ -68,11 +69,19 @@ class AuthWindow(PopupWindow):
             ],
         )
         # dismissible: takes the keyboard while open; Esc cancels
-        super().__init__(monitor, title="fabric-auth", dismissible=True, anchor="", size=(400, -1), child=panel)
+        self.scroll = PopupScroll(panel, monitor.height - 2 * CONTENT_GAP)
+        super().__init__(monitor, title="fabric-auth", dismissible=True, anchor="", size=(400, -1), child=self.scroll)
         Centered.also_dim(self)
         keyboard.subscribe(self._on_keyboard)
         self.connect("map-event", lambda *_: self._focus())
-        self.connect("hide", lambda *_: self.agent is not None and self.agent.cancel())
+        self.connect("hide", self._dismiss)
+
+    def _dismiss(self, *_: Any) -> None:
+        for entry in (self.entry, self.repeat):
+            entry.set_text("")
+            entry.set_visibility(False)
+        if self.agent is not None:
+            self.agent.cancel()
 
     def _on_keyboard(self, value: dict[str, Any]) -> None:
         self.caps = bool(value.get("caps"))
@@ -94,6 +103,7 @@ class AuthWindow(PopupWindow):
     def open(self, title: str, message: str) -> None:
         if target := focused_monitor():
             self.move_to_monitor(target)
+            self.scroll.set_max_content_height(target.height - 2 * CONTENT_GAP)
         self.title.set_text(title)
         self.message.set_text(message)
         self.message.set_visible(bool(message))
@@ -104,6 +114,8 @@ class AuthWindow(PopupWindow):
 
     def prompt(self, label: str, echo: bool = False, password: bool = True, repeat: bool = False,
                choice: str = "", chosen: bool = False, ok: str = "Authenticate", cancel: str = "Cancel") -> None:
+        self.entry.get_accessible().set_name(label or "Password")
+        self.repeat.get_accessible().set_name("Confirm password")
         self.label.set_text(label)
         self.label.set_visible(bool(label))
         self.input.set_visible(password)

@@ -85,12 +85,14 @@ class Cores(Gtk.DrawingArea):
         super().__init__()
         self.loads: list[float] = []
         css(self, "sysmon-cores")
-        self.set_size_request(-1, 28)
+        self.set_size_request(-1, 38)
         self.connect("draw", self.on_draw)
 
     def set_loads(self, loads: list[float]) -> None:
         self.loads = loads
-        self.set_tooltip_text("  ".join(f"{load:.0f}%" for load in loads))
+        detail = "  ".join(f"{load:.0f}%" for load in loads)
+        self.set_tooltip_text(detail)
+        self.get_accessible().set_name(f"CPU cores: {detail}")
         self.queue_draw()
 
     def on_draw(self, _area: Gtk.DrawingArea, cr: cairo.Context) -> bool:
@@ -98,19 +100,30 @@ class Cores(Gtk.DrawingArea):
             return False
         width, height = self.get_allocated_width(), self.get_allocated_height()
         color = self.get_style_context().get_color(self.get_state_flags())
-        gap = 3
+        gap = min(3, width / (2 * len(self.loads)))
         cr.set_source_rgba(color.red, color.green, color.blue, 0.25)  # baseline, so the columns read as bars
         cr.rectangle(0, height - 1, width, 1)
         cr.fill()
         height -= 2
         column = (width - gap * (len(self.loads) - 1)) / len(self.loads)
+        # Reserve a separate label row so the moving fill never crosses the digits.
+        cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(11)
+        if column >= cr.text_extents("100").x_advance:
+            cr.set_source_rgb(color.red, color.green, color.blue)
+            for index, load in enumerate(self.loads):
+                label = f"{load:.0f}"
+                cr.move_to(index * (column + gap) + (column - cr.text_extents(label).x_advance) / 2, 10)
+                cr.show_text(label)
+            cr.translate(0, 15)
+            height -= 15
         for index, load in enumerate(self.loads):
             x = index * (column + gap)
             for top, alpha in ((0, 0.10), (height * (1 - min(load, 100) / 100), color.alpha)):
                 if height - top < 1:
                     continue
                 cr.new_sub_path()
-                radius = min(2, (height - top) / 2)
+                radius = min(2, column / 2, (height - top) / 2)
                 cr.arc(x + radius, top + radius, radius, math.pi, 1.5 * math.pi)
                 cr.arc(x + column - radius, top + radius, radius, 1.5 * math.pi, 0)
                 cr.line_to(x + column, height)
@@ -118,16 +131,6 @@ class Cores(Gtk.DrawingArea):
                 cr.close_path()
                 cr.set_source_rgba(color.red, color.green, color.blue, alpha)
                 cr.fill()
-        # the value on top of each column; dark on a column filled past the middle, light below it
-        cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(10)
-        for index, load in enumerate(self.loads):
-            label = f"{load:.0f}"
-            extents = cr.text_extents(label)
-            cr.move_to(index * (column + gap) + (column - extents.x_advance) / 2, (height + extents.height) / 2)
-            dark = load > 75
-            cr.set_source_rgba(*((0.11, 0.11, 0.12, 0.9) if dark else (color.red, color.green, color.blue, 0.75)))
-            cr.show_text(label)
         return False
 
 

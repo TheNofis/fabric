@@ -17,13 +17,13 @@ from services.bluez import Bluez, devices as bt_devices, summary
 from services.display import DisplayState
 from services.hotspot import HotspotState
 from services.monitors import Monitor
-from services.network import read_devices, set_wifi
+from services.network import WifiRadio, read_devices
 from services.player import Player
 from services.state import JsonState, State
 from services.system import BacklightState
 from services.tether import Tether, link
-from shared.ui import VOLUME_MAX, Slider, lift_inner, slider, volume_slider
-from shared.widgets import battery_level, brightness_icon, cursor, flag, line, mirror_icon, network_icon, text, volume_icon, volume_text
+from shared.ui import VOLUME_MAX, Slider, icon_button, lift_inner, slider, volume_slider
+from shared.widgets import battery_level, brightness_icon, cursor, flag, line, mirror_icon, network_icon, say, text, volume_icon, volume_text, wrapped
 from shared.window import BarPanel
 
 CHEVRON, BACK = "󰅂", "󰅁"
@@ -50,6 +50,9 @@ def tile(on_clicked: Callable[..., Any], on_glyph: Callable[..., Any] | None = N
     ), "pointer")
     if on_glyph is not None:
         lift_inner(button)
+    title.connect("notify::label", lambda *_: button.get_accessible().set_name(title.get_text()))
+    if on_glyph is not None:
+        disc.connect("notify::tooltip-text", lambda *_: disc.get_accessible().set_name(disc.get_tooltip_text()))
     return button, glyph, title, detail
 
 
@@ -69,13 +72,16 @@ class SliderModule(Box):
         else:
             self.icon.connect("clicked", on_icon)
         self.value = text("", "cc-value", xalign=1)
+        scale.get_accessible().set_name("Brightness" if title == "Display" else "Output volume")
         self.scale = scale
+        header = head(Box(spacing=10, children=[text(title, "cc-title"), self.detail, text(CHEVRON, "cc-chevron")]), lambda *_: open_page())
+        header.get_accessible().set_name(title)
         super().__init__(
             orientation="v",
             spacing=6,
             style_classes=("cc-module",),
             children=[
-                head(Box(spacing=10, children=[text(title, "cc-title"), self.detail, text(CHEVRON, "cc-chevron")]), lambda *_: open_page()),
+                header,
                 Box(spacing=8, children=[self.icon, scale, self.value]),
             ],
         )
@@ -90,24 +96,20 @@ class NowPlaying(Box):
         self.title, self.artist = line("", "cc-title"), line("", "cc-detail")
         self.play = cursor(Button(style_classes=("cc-icon", "cc-music-button"), v_align="center", on_clicked=lambda *_: player.play_pause()), "pointer")
         controls = [
-            cursor(Button(label="󰒮", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Previous", on_clicked=lambda *_: player.previous()), "pointer"),
+            icon_button("󰒮", lambda *_: player.previous(), "cc-icon", "cc-music-button", tooltip="Previous"),
             self.play,
-            cursor(Button(label="󰒭", style_classes=("cc-icon", "cc-music-button"), v_align="center", tooltip_text="Next", on_clicked=lambda *_: player.next()), "pointer"),
+            icon_button("󰒭", lambda *_: player.next(), "cc-icon", "cc-music-button", tooltip="Next"),
         ]
         super().__init__(spacing=10, style_classes=("cc-module", "cc-music"), children=[
             self.disc, Box(orientation="v", v_align="center", h_expand=True, children=[self.title, self.artist]), *controls])
         self.set_no_show_all(True)
-        self.connect("map", lambda *_: self.update(player.value))
         player.subscribe(self.update)
 
     def update(self, value: dict[str, Any]) -> None:
-        if not self.get_mapped():
-            return
         status = str(value.get("status", "Stopped"))
         self.set_visible(bool(value.get("players")) and status in ("Playing", "Paused"))
         if not self.get_visible():
             return
-        self.show_all()
         playing = status == "Playing"
         flag(self, "on", playing)
         self.disc.set_text("󰄜" if value.get("phone") else "󰝚")
@@ -116,6 +118,7 @@ class NowPlaying(Box):
         source = str(value.get("source", ""))
         self.artist.set_text(" · ".join(part for part in (str(value.get("artist", "")), source) if part))
         self.play.set_label("󰏤" if playing else "󰐊")
+        self.play.get_accessible().set_name("Pause" if playing else "Play")
         self.play.set_tooltip_text("Pause" if playing else "Play")
 
 
@@ -124,6 +127,7 @@ class ControlWindow(BarPanel):
         self,
         monitor: Monitor,
         route: State,
+        wifi_radio: WifiRadio,
         hotspot: HotspotState,
         audio: JsonState,
         sound: JsonState,
@@ -143,8 +147,12 @@ class ControlWindow(BarPanel):
         # second) gives the interface and traffic; the network's name and the radio come from nmcli,
         # read only when the panel opens or the route changes
         self.route: dict[str, Any] = {}
-        self.ssid, self.radio, self.has_wifi, self.wifi_error = "", True, True, ""
-        self.network, self.net_glyph, self.net_title, self.net_detail = tile(lambda *_: self.go("network"), lambda *_: self.toggle_wifi(), drill=True)
+        self.ssid, self.radio, self.has_wifi = "", True, True
+        self.wifi_read = 0
+        self.wifi_radio = wifi_radio
+        self.wifi_hint = wrapped("", "net-hint", chars=38)
+        self.wifi_hint.set_no_show_all(True)
+        self.network, self.net_glyph, self.net_title, self.net_detail = tile(lambda *_: self.go("network"), lambda *_: wifi_radio.set_enabled(not self.radio), drill=True)
         # the AirPlay receiver (uxplay); the phone's screen opens in uxplay's own window
         self.mirror = mirror
         self.mirroring, self.mirror_glyph, mirror_title, self.mirror_detail = tile(lambda *_: self.toggle_mirror())
@@ -193,6 +201,7 @@ class ControlWindow(BarPanel):
             style_classes=("cc-home",),
             children=[
                 tiles,
+                self.wifi_hint,
                 self.music,
                 self.display,
                 self.sound,
@@ -208,6 +217,7 @@ class ControlWindow(BarPanel):
         for name, title in (("network", "Network"), ("bluetooth", "Bluetooth"), ("phone", "iPhone"), ("display", "Display"), ("sound", "Sound")):
             back = head(Box(spacing=6, children=[text(BACK, "cc-back-icon"), text(title, "cc-page-title")]), lambda *_: self.go("home"), "cc-back")
             back.set_tooltip_text("Back to Control Center (Esc)")
+            back.get_accessible().set_name("Back to Control Center")
             self.back_buttons[name] = back
             self.stack.add_named(Box(orientation="v", style_classes=("cc-page",), children=[back, pages[name]]), name)
         body = Box(style_classes=("popup", "cc"), children=[self.stack])
@@ -232,6 +242,7 @@ class ControlWindow(BarPanel):
 
         self.connect("show", on_show)
         self.connect("hide", on_hide)
+        wifi_radio.subscribe(self.radio_changed)
         route.subscribe(self.update_route)
         hotspot.subscribe(lambda _value: self.get_visible() and self.render_network())
         audio.subscribe(self.update_audio)
@@ -257,6 +268,7 @@ class ControlWindow(BarPanel):
             self.last_focus = self.get_focus()
         # drilling in moves forward (from the right), home moves back
         direction = Gtk.StackTransitionType.SLIDE_RIGHT if name == "home" else Gtk.StackTransitionType.SLIDE_LEFT
+        self.scroll.get_vadjustment().set_value(0)
         self.stack.set_visible_child_full(name, direction)
         if keyboard_nav:
             if name != "home" and name in self.back_buttons:
@@ -280,7 +292,12 @@ class ControlWindow(BarPanel):
             self.notifications.center_window.show_all()
 
     def read_wifi(self) -> None:
+        self.wifi_read += 1
+        request = self.wifi_read
+
         def done(rows: list[list[str]]) -> None:
+            if request != self.wifi_read or self.wifi_radio.value[0]:
+                return
             wifi = [row for row in rows if row[1] == "wifi"]
             self.has_wifi = bool(wifi)
             self.radio = any(state != "unavailable" for _device, _kind, state, _name in wifi)  # radio off: "unavailable"
@@ -292,17 +309,15 @@ class ControlWindow(BarPanel):
             return
         read_devices(done)
 
-    def toggle_wifi(self) -> None:
-        self.radio = not self.radio  # at once; nmcli confirms when it is done
-        self.wifi_error = ""
+    def radio_changed(self, value: tuple[bool, bool | None, str]) -> None:
+        busy, confirmed, message = value
+        if confirmed is not None:
+            self.radio = confirmed
+        say(self.wifi_hint, message, not busy and bool(message))
         self.render_network()
-
-        def done(ok: bool, error: str) -> None:
-            self.wifi_error = "" if ok else (error.strip().splitlines()[0][:28] if error.strip() else "Wi-Fi unavailable")
+        if not busy and self.get_visible():
             self.read_wifi()
             self.hotspot.refresh()
-
-        set_wifi(self.radio, done)
 
     def toggle_focus(self) -> None:
         if self.notifications is not None:
@@ -351,9 +366,7 @@ class ControlWindow(BarPanel):
         if interface and not (ap_active and wifi):
             self.net_glyph.set_text(network_icon(value))
             self.net_title.set_text("Ethernet" if not wifi else "Wi-Fi")
-            if self.wifi_error:
-                detail = self.wifi_error
-            elif ap_active and not wifi:
+            if ap_active and not wifi:
                 detail = f"Hotspot · {ap_ssid}" if ap_ssid else "Hotspot active"
             else:
                 detail = self.ssid or "Connected"
@@ -362,20 +375,21 @@ class ControlWindow(BarPanel):
         elif ap_active:
             self.net_glyph.set_text("󰀃")
             self.net_title.set_text("Hotspot")
-            self.net_detail.set_text(self.wifi_error or ap_ssid or "Active")
+            self.net_detail.set_text(ap_ssid or "Active")
             flag(self.network, "on", True)
         else:
             self.net_glyph.set_text("󰖩" if self.radio else "󰖪")
             self.net_title.set_text("Wi-Fi")
-            self.net_detail.set_text(self.wifi_error or ("Not connected" if self.radio and self.has_wifi else "Off"))
+            self.net_detail.set_text("Not connected" if self.radio and self.has_wifi else "Off" if self.has_wifi else "Unavailable")
             flag(self.network, "on", self.radio and self.has_wifi)
-        flag(self.net_detail, "warn", bool(self.wifi_error))
         self.network.set_tooltip_text(
             f"{value.get('ip', '')} on {interface} · ↓ {value.get('down', '')}  ↑ {value.get('up', '')}"
             if interface else f"Hotspot: {ap_ssid}" if ap_active else None
         )
         disc = self.net_glyph.get_parent()
-        disc.set_sensitive(self.has_wifi)
+        pending = self.wifi_radio.value[0]
+        flag(self.network, "pending", pending)
+        disc.set_sensitive(self.has_wifi and not pending)
         disc.set_tooltip_text(
             "Turn Wi-Fi off (stops hotspot)" if (self.radio and ap_active)
             else "Turn Wi-Fi off" if self.radio
@@ -410,7 +424,7 @@ class ControlWindow(BarPanel):
         disc = self.phone_glyph.get_parent()
         disc.set_sensitive(state != "away")
         disc.set_tooltip_text(  # the disc
-            "Tether isn't running" if state == "away" else "Turn on" if state == "off" else "Disconnect")
+            "Tether isn't running" if state == "away" else "Connect iPhone" if state == "off" else "Disconnect iPhone")
 
     def update_bluetooth(self, value: dict[str, Any]) -> None:
         if not self.get_visible():
@@ -421,12 +435,13 @@ class ControlWindow(BarPanel):
         self.bt_detail.set_text(summary(powered, connected) if present else "Unavailable")
         flag(self.bt, "on", powered)
         self.bt_glyph.get_parent().set_sensitive(present)  # the disc
-        self.bt_glyph.get_parent().set_tooltip_text("Turn off" if powered else "Turn on")
+        self.bt_glyph.get_parent().set_tooltip_text("Turn Bluetooth off" if powered else "Turn Bluetooth on")
 
     def update_audio(self, value: dict[str, Any]) -> None:
         muted, volume = bool(value.get("muted")), int(value.get("vol", 0))
         module = self.sound
         module.icon.set_label(volume_icon(volume, muted))
+        module.icon.get_accessible().set_name("Unmute" if muted else "Mute")
         module.icon.set_tooltip_text("Unmute" if muted else "Mute")
         flag(module.icon, "active", muted)
         module.value.set_text(volume_text(volume, muted))

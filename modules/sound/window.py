@@ -35,6 +35,7 @@ class Channel(Box):
         else:
             mute = toggle_source_mute
             self.scale = slider(on_change=lambda value: set_source_volume(f"{value}%"))
+        self.scale.get_accessible().set_name(f"{title} volume")
         self.mute = cursor(Button(style_classes=("sound-mute",), on_clicked=mute), "pointer")
         self.list = row_list()
         super().__init__(
@@ -61,6 +62,7 @@ class Channel(Box):
         icon = volume_icon(volume, muted) if self.output else "󰍭" if muted else "󰍬"
         self.mute.set_label(icon)
         self.mute.set_tooltip_text("Unmute" if muted else "Mute")
+        self.mute.get_accessible().set_name(f"{self.mute.get_tooltip_text()} {'output' if self.output else 'microphone'}")
         flag(self.mute, "active", muted)
         flag(self.scale, "dim", muted)
         flag(self.scale, "warn", volume > 100 and not muted)

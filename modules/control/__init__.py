@@ -21,6 +21,7 @@ class Control(Module):
             ControlWindow(
                 monitor,
                 shell.network,
+                panels["network"].radio,
                 shell.hotspot,
                 shell.audio,
                 panels["sound"].state,

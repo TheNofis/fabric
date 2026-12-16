@@ -27,7 +27,7 @@
 /* search and reply: Dayline's composer field */
 .msg-composer { padding: 5px 5px 5px 12px; }
 .msg-field-icon { color: @muted; font-size: 14px; }
-.msg-search-entry, .msg-reply-entry { color: @fg; caret-color: @accent; font-size: 13px; }
+.msg-search-entry, .msg-reply-entry { color: @fg; caret-color: @focus; font-size: 13px; }
 .msg-search-entry selection, .msg-reply-entry selection, .msg-text selection { background-color: alpha(@accent, 0.45); color: @fg; }
 .msg-reply-entry:disabled { color: alpha(@fg, 0.40); }
 .msg-send { min-width: 28px; min-height: 28px; border-radius: 999px; color: @hint; background-color: alpha(@fg, 0.08);
@@ -74,7 +74,7 @@
 .msg-code:active { background-color: alpha(black, 0.25); }
 .msg-empty { padding: 32px 0; }
 .msg-empty-title { color: @fg; font-size: 13px; font-weight: 500; }
-.msg-empty-hint { color: @muted; font-size: 11px; }
+.msg-empty-hint { color: @muted; font-size: 12px; }
 
 /* one conversation */
 .msg-head { padding-bottom: 12px; border-bottom: 1px solid alpha(white, 0.08); }
@@ -92,7 +92,7 @@
 .msg-message.pending { background-color: alpha(@accent_fill, 0.45); }
 .msg-text { color: @fg; font-size: 13px; }
 .msg-message.out .msg-text { color: white; }
-.msg-message.out .msg-text selection { background-color: alpha(white, 0.35); color: white; }
+.msg-message.out .msg-text selection { background-color: white; color: @bg; }
 .msg-retry { padding: 0 9px; border-radius: 999px; color: @fg; background-color: alpha(@critical, 0.18); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-retry label { font-size: 11px; font-weight: 600; }
 .msg-retry:hover { background-color: alpha(@critical, 0.30); }

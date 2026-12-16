@@ -87,6 +87,7 @@ def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> 
         gauge.set_fraction(min(percent / 100, 1))
         pct.set_text(f"{percent}%")
         left.set_text(f"{duration(remaining)} left" if remaining else "reset")
+        button.set_tooltip_text(f"Claude Usage · {left.get_text()}")
         paint(slot_stat, level(session, percent))
         paint(gauge, level(session, percent))
 

@@ -5,7 +5,7 @@
 }
 .volume-osd-icon { min-width: 28px; min-height: 28px; padding: 0; border-radius: 999px; background-color: transparent; }
 .volume-osd-glyph { color: @fg; font-size: 18px; }
-.volume-osd-percent { min-width: 34px; color: @fg; font-size: 12px; font-weight: 600; }
+.volume-osd-percent { min-width: 38px; color: @fg; font-size: 12px; font-weight: 600; }
 .volume-osd-label { color: @fg; font-size: 13px; font-weight: 600; }
 .volume-osd-label.dim { color: @muted; }
 .volume-osd-meter.dim progress { background-color: alpha(@fg, 0.30); }

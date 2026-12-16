@@ -9,12 +9,11 @@ from __future__ import annotations
 from typing import Any
 
 from fabric.widgets.box import Box
-from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gtk, Pango
 
 from services.bluez import Bluez, devices
-from shared.ui import big_value, button, check, header, icon_button, list_row, page_kwargs, row_list, switch
-from shared.widgets import flag, say, text
+from shared.ui import Confirm, big_value, button, check, header, icon_button, list_row, page_kwargs, row_list, switch
+from shared.widgets import flag, say, text, wrapped
 
 
 class BluetoothPage(Box):
@@ -23,17 +22,17 @@ class BluetoothPage(Box):
         self.value: dict[str, Any] = {}
         self.pending: dict[str, str] = {}  # device path -> what is happening to it ("Connecting…")
         self.open = ""  # paired device with its options (disconnect, forget) shown
-        self.arming = ""  # device whose Forget was clicked once; the second click removes it
         self.shown: Any = None
 
         self.name = big_value()
         self.name.set_ellipsize(Pango.EllipsizeMode.END)
         self.name.set_max_width_chars(18)
-        self.detail = text("", "ui-detail", xalign=0)
+        self.detail = wrapped("", "ui-detail", chars=36)
 
         self.switch = switch(self.on_power)
+        self.switch.get_accessible().set_name("Bluetooth")
         self.paired_list = row_list()
-        self.hint = text("", "bt-hint", xalign=0)
+        self.hint = wrapped("", "bt-hint", chars=36)
         self.mine = Box(orientation="v", spacing=6, children=[header("Devices", self.switch), self.paired_list, self.hint])
         self.searching = text("", "bt-status")
         self.nearby_list = row_list()
@@ -44,12 +43,10 @@ class BluetoothPage(Box):
             widget.hide()  # Fabric widgets start visible
 
         sections = Box(orientation="v", spacing=14, style_classes=("bt-sections",), children=[self.mine, self.nearby])
-        scroller = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=sections, propagate_height=True)
-        scroller.set_max_content_height(420)
-        super().__init__(**page_kwargs(), children=[Box(orientation="v", spacing=2, children=[self.name, self.detail]), scroller])
+        super().__init__(**page_kwargs(), children=[Box(orientation="v", spacing=2, children=[self.name, self.detail]), sections])
         # search only while the page is on screen: mapped when the control center slides to it
         self.connect("map", lambda *_: (bluez.scan(True), self.update(self.value)))
-        self.connect("unmap", lambda *_: (bluez.scan(False), setattr(self, "open", ""), setattr(self, "arming", "")))
+        self.connect("unmap", lambda *_: (bluez.scan(False), setattr(self, "open", "")))
         bluez.subscribe(self.update)
 
     def update(self, value: dict[str, Any]) -> None:
@@ -80,7 +77,7 @@ class BluetoothPage(Box):
         self.switch.set_sensitive(present)
         self.searching.set_text("Searching…" if value.get("discovering") else "")
 
-        shown = (paired, nearby, dict(self.pending), self.open, self.arming)
+        shown = (paired, nearby, dict(self.pending), self.open)
         if shown != self.shown:  # rebuild only on a visible change, so a hovered row isn't reset by every RSSI tick
             self.shown = shown
             self.paired_list.children = [widget for d in paired for widget in self.paired_rows(d)]
@@ -111,8 +108,9 @@ class BluetoothPage(Box):
             on_clicked=None if busy else click, tooltip=tooltip, on_menu=menu,
         )]
         if path == self.open and not busy:
-            armed = self.arming == path
-            buttons = [button("Forget?" if armed else "Forget", lambda *_: self.forget(d), "bt-action", *(("armed",) if armed else ()))]
+            forget = button("Forget", None, "bt-action")
+            Confirm(forget, lambda: self.forget(d), prompt="Forget?")
+            buttons = [forget]
             if d["connected"]:
                 buttons.append(button("Disconnect", lambda *_: self.act(path, "Disconnecting…", self.bluez.disconnect, f"Couldn't disconnect {d['name']}"), "bt-action"))
             rows.append(Box(spacing=8, style_classes=("bt-options",), children=[Box(h_expand=True), *buttons]))
@@ -128,18 +126,13 @@ class BluetoothPage(Box):
 
     def toggle_options(self, path: str) -> None:
         self.open = "" if self.open == path else path
-        self.arming = ""
         self.update(self.value)
 
     def forget(self, d: dict[str, Any]) -> None:
-        if self.arming != d["path"]:  # unpairing means pairing mode on the device again: confirm with a second click
-            self.arming = d["path"]
-            self.update(self.value)
-            return
         self.act(d["path"], "Forgetting…", self.bluez.forget, f"Couldn't forget {d['name']}")
 
     def act(self, path: str, doing: str, call: Any, failed: str) -> None:
-        self.pending[path], self.open, self.arming = doing, "", ""
+        self.pending[path], self.open = doing, ""
         say(self.hint, "")
 
         def done(ok: bool, error: str) -> None:
