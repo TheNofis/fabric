@@ -51,10 +51,11 @@ def parse(data: dict) -> dict:
 def poll() -> dict:
     try:
         oauth = json.loads(CREDENTIALS.read_text())["claudeAiOauth"]
-    except (OSError, ValueError, KeyError):
+        plan = oauth.get("subscriptionType", "")
+        if oauth.get("expiresAt", 0) / 1000 < time.time() or not oauth.get("accessToken"):
+            return {"error": "login", "plan": plan}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         return {"error": "login"}
-    if oauth.get("expiresAt", 0) / 1000 < time.time():
-        return {"error": "login", "plan": oauth.get("subscriptionType", "")}
     request = urllib.request.Request(URL, headers={
         "Authorization": f"Bearer {oauth['accessToken']}",
         "anthropic-beta": "oauth-2025-04-20",
@@ -62,12 +63,12 @@ def poll() -> dict:
     })
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
-            data = json.load(response)
+            data = parse(json.load(response))
     except urllib.error.HTTPError as error:
         return {"error": "login" if error.code in (401, 403) else "offline"}
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
         return {"error": "offline"}
-    return {**parse(data), "plan": oauth.get("subscriptionType", ""), "at": int(time.time()), "error": ""}
+    return {**data, "plan": plan, "at": int(time.time()), "error": ""}
 
 
 class Usage(State):
@@ -86,3 +87,14 @@ class Usage(State):
             last = {**last, **poll()}
             GLib.idle_add(self.emit, last)
             time.sleep(INTERVAL)
+
+
+def check() -> None:
+    from unittest.mock import patch
+
+    with patch("pathlib.Path.read_text", return_value='{"claudeAiOauth":null}'), patch("urllib.request.urlopen") as request:
+        assert poll() == {"error": "login"}
+        request.assert_not_called()
+    with patch("pathlib.Path.read_text", return_value='{"claudeAiOauth":{"accessToken":"mock","expiresAt":9999999999999}}'), patch("urllib.request.urlopen") as request:
+        request.return_value.__enter__.return_value.read.return_value = '{"five_hour":{"utilization":1,"resets_at":"bad"}}'
+        assert poll() == {"error": "offline"}

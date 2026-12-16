@@ -23,7 +23,7 @@ from services import mock
 from services.network import nmcli, read_devices, table
 from services.paths import DATA
 from services.proc import capture
-from services.state import State
+from services.state import State, backup_broken
 
 FILE = DATA / "fabric-shell" / "hotspot.json"
 BANDS = ("auto", "bg", "a")
@@ -168,11 +168,14 @@ class HotspotState(State):
         if not mock.ENABLED:
             try:
                 data = json.loads(path.read_text())
-                has_file = isinstance(data, dict)
+                if not isinstance(data, dict):
+                    raise ValueError("expected hotspot settings object")
+                has_file = True
             except FileNotFoundError:
                 pass
             except ValueError as error:
-                path.replace(path.with_suffix(".broken.json"))
+                data = {}
+                backup_broken(path)
                 print(f"hotspot: {path} unreadable ({error}), moved aside", file=sys.stderr)
 
         settings = self._clean_settings(data.get("settings") if isinstance(data.get("settings"), dict) else data)
@@ -554,7 +557,9 @@ def check() -> None:
 
     with TemporaryDirectory() as directory, patch("services.hotspot.capture"), patch("services.hotspot.read_devices"):
         path = Path(directory) / "hotspot.json"
+        path.write_text("[]")
         store = HotspotState(path)
+        assert path.with_suffix(".broken.json").read_text() == "[]"
         calls: list[list[str]] = []
         with patch("services.hotspot.nmcli", side_effect=lambda args, cb: (calls.append(args), cb(True, ""))), patch.object(
             store, "_find_ap_profile", side_effect=lambda cb: cb("u1", "wlan0")

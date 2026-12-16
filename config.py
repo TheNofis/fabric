@@ -76,6 +76,16 @@ class Shell:
             module.windows = module.build()
             self.windows += module.windows
 
+    def stop(self) -> None:
+        JsonState.stop_all()
+        # A restart during the 500ms save delay would lose the most recent changes.
+        for store in (self.modules["display"].state, self.modules["notifications"].hub):
+            if store.save_timer:
+                try:
+                    store.flush()
+                except OSError as error:
+                    print(f"Saving {type(store).__name__}: {error}", file=sys.stderr)
+
 
 def self_check() -> None:
     """Every plain-logic check, no display needed: each file's own check(), then each module's."""
@@ -104,7 +114,7 @@ def main() -> None:
     try:
         app.run()
     finally:
-        JsonState.stop_all()
+        shell.stop()
 
 
 if __name__ == "__main__":

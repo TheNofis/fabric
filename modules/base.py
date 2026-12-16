@@ -27,6 +27,6 @@ class Module(ABC):
     def activate(self) -> None:
         self.windows[0].toggle()
 
-    @staticmethod
+    @staticmethod  # noqa: B027 - checks are optional
     def check() -> None:
         """Self-check of the module's plain logic, no display needed; `config.py --check` runs every one."""

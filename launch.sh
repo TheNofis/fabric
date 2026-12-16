@@ -8,14 +8,16 @@ python=${FABRIC_PYTHON:-"$HOME/.config/fabric/.venv/bin/python"}
 
 # Stop the previous instance by command line (a pidfile can point at a reused PID)
 # and wait for it: it owns the fabric-shell D-Bus name and kills its script groups on exit.
-pattern="$root/config.py"
-if pkill -u "$(id -u)" -f "$pattern"; then
+# Match only the exact invocation below, including literal punctuation in both paths.
+pattern=$(printf '%s %s\n' "$python" "$root/config.py" | sed 's/[][\\.^$*+?{}()|]/\\&/g')
+uid=$(id -u)
+if pkill -u "$uid" -fx -- "$pattern"; then
   i=0
-  while pgrep -u "$(id -u)" -f "$pattern" >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
-  pkill -KILL -u "$(id -u)" -f "$pattern" 2>/dev/null || true
+  while pgrep -u "$uid" -fx -- "$pattern" >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+  pkill -KILL -u "$uid" -fx -- "$pattern" 2>/dev/null || true
 fi
-# a killed or crashed instance never ran stop_all(): its script trees (pactl subscribe, ...) are still up
-grep -lsxz 'FABRIC_SCRIPT=1' /proc/[0-9]*/environ | cut -d/ -f3 | xargs -r kill 2>/dev/null || true
+# Only clean up script trees started from this installation.
+grep -Flsxz "FABRIC_SCRIPT=$root" /proc/[0-9]*/environ | cut -d/ -f3 | xargs -r kill 2>/dev/null || true
 
 # bridges Bluetooth sources (iPhone over AVRCP) onto MPRIS for the music popup
 pgrep -u "$(id -u)" -x mpris-proxy >/dev/null || setsid -f mpris-proxy >/dev/null 2>&1

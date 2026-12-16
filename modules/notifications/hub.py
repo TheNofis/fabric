@@ -201,7 +201,9 @@ class NotificationHub:
             self.save_timer = GLib.timeout_add(500, self.flush)
 
     def flush(self) -> bool:
-        self.save_timer = 0
+        if self.save_timer:
+            GLib.source_remove(self.save_timer)
+            self.save_timer = 0
         history.save(self.records)
         return False
 
@@ -394,4 +396,6 @@ def check() -> None:
         bad = Path(directory) / "notifications.json"
         bad.write_text("{}")
         with patch.object(history, "HISTORY_FILE", bad):
+            assert history.load() == []
+            bad.write_text('[null, 1, "bad"]')
             assert history.load() == []

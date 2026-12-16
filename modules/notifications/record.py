@@ -145,6 +145,8 @@ def load() -> list[NotificationRecord]:
         return []
     records = []
     for index, item in enumerate(reversed(data)):
+        if not isinstance(item, dict):
+            continue
         try:
             records.append(NotificationRecord(**{**item, "id": -1 - index, **{key: unpng(item.get(key)) for key in PIXBUFS}}))
             _encoded[records[-1].id] = {key: item.get(key) for key in PIXBUFS}

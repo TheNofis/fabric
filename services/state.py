@@ -12,12 +12,23 @@ from typing import Any, Callable
 from gi.repository import Gio, GLib
 
 from services import mock
+from services.paths import ROOT
+
+
+def backup_broken(path: Path) -> None:
+    backup = path.with_suffix(".broken.json")
+    index = 1
+    while backup.exists():
+        backup = path.with_suffix(f".broken.{index}.json")
+        index += 1
+    path.replace(backup)
 
 
 def parse_json(value: str, fallback: Any) -> Any:
     try:
-        return json.loads(value)
-    except (TypeError, json.JSONDecodeError):
+        data = json.loads(value)
+        return data if isinstance(data, dict) else fallback
+    except (TypeError, ValueError, RecursionError):
         return fallback
 
 
@@ -69,7 +80,7 @@ class JsonState(State):
     """Line-delimited JSON from a long-running script.
 
     The script runs in its own process group (setsid) so the whole pipeline,
-    including `pactl subscribe`, is killed on stop. FABRIC_SCRIPT=1 marks the
+    including `pactl subscribe`, is killed on stop. FABRIC_SCRIPT marks the
     whole tree so launch.sh can kill what a crashed instance left behind. stderr
     is discarded: an unread stderr pipe fills up and freezes the script. The
     script is respawned when it exits (pipewire restart, ...).
@@ -119,7 +130,7 @@ class JsonState(State):
             return False
         try:
             process = Gio.Subprocess.new(
-                ["env", "FABRIC_SCRIPT=1", "setsid", self.script],
+                ["env", f"FABRIC_SCRIPT={ROOT}", "setsid", self.script],
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
             )
         except GLib.Error as error:  # env/setsid missing: nothing a respawn would fix
@@ -155,6 +166,7 @@ class JsonState(State):
 def check() -> None:
     assert parse_json('{"ok": true}', {}) == {"ok": True}
     assert parse_json("broken", {"ok": False}) == {"ok": False}
+    assert parse_json("null", {"ok": False}) == {"ok": False}
     seen: list[Any] = []
     state = State(1)
     state.subscribe(seen.append)

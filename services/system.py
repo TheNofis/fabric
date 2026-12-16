@@ -133,7 +133,7 @@ class SystemState(PollingState):
         times = self.cpu()
         before = self.previous_cpu if self.previous_cpu and len(self.previous_cpu) == len(times) else times
         self.previous_cpu = times
-        loads = [busy(now, old) for now, old in zip(times, before)]
+        loads = [busy(now, old) for now, old in zip(times, before, strict=True)]
         memory = self.memory()
         value = {
             **self.value,

@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from modules.base import Module
-from modules.claude import logic
+from modules.claude import logic, usage
 from modules.claude.usage import Usage
 from modules.claude.window import ClaudeWindow, claude_slot
 from gi.repository import Gtk
@@ -28,3 +28,4 @@ class Claude(Module):
     @staticmethod
     def check() -> None:
         logic.check()
+        usage.check()

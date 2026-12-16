@@ -16,7 +16,7 @@ from gi.repository import GLib
 from services import mock
 from services.paths import DATA
 from services.proc import capture
-from services.state import State
+from services.state import State, backup_broken
 
 FILE = DATA / "fabric-shell" / "display.json"
 NEUTRAL = {"warmth": 6500}  # warmth K
@@ -46,17 +46,16 @@ class DisplayState(State):
         self.path = path
         self.save_timer = 0
         self.busy, self.wanted = False, None  # one hyprctl at a time: a slider drag sends only the latest warmth
-        data: dict[str, Any] = {}
-        if not mock.ENABLED:
-            try:
-                data = json.loads(path.read_text())
-            except FileNotFoundError:
-                pass
-            except ValueError as error:
-                path.replace(path.with_suffix(".broken.json"))
-                print(f"display: {path} unreadable ({error}), moved aside", file=sys.stderr)
-        settings = {key: clamp(key, data.get("settings", {}).get(key, value)) for key, value in NEUTRAL.items()}
-        presets = [self.clean(p) for p in data.get("presets", SEED) if isinstance(p, dict) and str(p.get("name", "")).strip()]
+        try:
+            data = {} if mock.ENABLED else json.loads(path.read_text())
+            settings = {key: clamp(key, data.get("settings", {}).get(key, value)) for key, value in NEUTRAL.items()}
+            presets = [self.clean(p) for p in data.get("presets", SEED) if isinstance(p, dict) and str(p.get("name", "")).strip()]
+        except FileNotFoundError:
+            data, settings, presets = {}, NEUTRAL, SEED
+        except (ValueError, TypeError, AttributeError, OverflowError) as error:
+            backup_broken(path)
+            print(f"display: {path} unreadable ({error}), moved aside", file=sys.stderr)
+            data, settings, presets = {}, NEUTRAL, SEED
         super().__init__({"settings": settings, "active": str(data.get("active", "Day" if mock.ENABLED else "")), "presets": presets})
         self.apply_warmth(settings["warmth"])
 
@@ -154,7 +153,10 @@ def check() -> None:
     with TemporaryDirectory() as directory, patch("services.display.capture") as run:  # never touch the real screen
         light = State(60)
         light.set = light.emit
-        store = DisplayState(light, Path(directory) / "display.json")
+        path = Path(directory) / "display.json"
+        path.write_text('{"settings":{"warmth":null}}')
+        store = DisplayState(light, path)
+        assert store.value["settings"] == NEUTRAL and path.with_suffix(".broken.json").exists()
         store.adjust(warmth=4000)
         store.adjust(warmth=999)
         assert store.value["settings"] == {"warmth": 2500}
