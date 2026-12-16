@@ -18,7 +18,7 @@ Components:
                                                      no on_clicked = insensitive, on_menu = right click
     lift_inner(row)                      rows.py     keeps buttons inside a clickable row clickable
     button(label, on_clicked, primary=)  buttons.py  dialog/form button; primary = accent fill
-    icon_button(glyph, on_clicked, ...)  buttons.py  glyph button that never takes focus
+    icon_button(glyph, on_clicked, ...)  buttons.py  glyph button, focusable by default
     nav_button(glyph, on_clicked)        buttons.py  month arrow
     Confirm(button, on_confirm, ...)     buttons.py  destructive click: the first arms, the second acts; 3s or
                                                      leaving disarms

@@ -62,6 +62,7 @@ class MonthView(Box):
         self.days: list[date] = []
         self.title = text("", "ui-month-title", xalign=0)
         self.back = cursor(Button(style_classes=("ui-nav", "ui-month-back"), child=self.title, on_clicked=lambda *_: on_back()), "pointer")
+        self.back.get_accessible().set_name("Return to today")
         if not focusable:
             self.back.set_can_focus(False)
 
@@ -92,8 +93,9 @@ class MonthView(Box):
         self.back.set_sensitive(away)
 
         def fill(cells: list[Cell]) -> None:
-            for (cell, number), day in zip(cells, days):
+            for (cell, number), day in zip(cells, days, strict=True):
                 number.set_text(str(day.day))
+                cell.get_accessible().set_name(f"{day:%A, %d %B %Y}")
                 flag(cell, "outside", day.month != month.month)
                 flag(cell, "today", day == today)
                 for name, on in marks(day).items():

@@ -88,6 +88,9 @@ class Tween:
 
     def to(self, target: float, duration: int = DURATION, linear: bool = False) -> None:
         """duration in µs; linear for chained segments, where easing each one would pulse."""
+        if not self.widget.get_settings().props.gtk_enable_animations:
+            self.jump(target)
+            return
         self.origin, self.target, self.duration, self.linear = self.get(), target, duration, linear
         # start on the clock's "now", not the next tick: a restart every key repeat (~33ms) would
         # otherwise spend its first frame at t=0 and the thumb stutters stop-move-stop
@@ -122,6 +125,10 @@ class Meter(Gtk.ProgressBar):
         self.glide = glide
         self.tween = Tween(self, self.get_fraction, lambda value: Gtk.ProgressBar.set_fraction(self, value))
         self.show()  # plain Gtk widget: not visible by default like Fabric's
+
+    def do_get_preferred_width(self) -> tuple[int, int]:
+        # GTK3's 150px default would stretch the 28px gauge in the bar.
+        return 0, 0
 
     def set_fraction(self, fraction: float) -> None:
         (self.tween.to if self.glide and self.get_mapped() else self.tween.jump)(fraction)

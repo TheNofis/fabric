@@ -48,6 +48,7 @@ def input_box(child: Box, entry: Entry, *extra_entries: Entry, classes: tuple[st
 
 def password_entry(on_activate: Callable[[], Any]) -> Entry:
     entry = Entry(h_expand=True, style_classes=("ui-field-entry",))
+    entry.get_accessible().set_name("Password")
     entry.set_visibility(False)  # Fabric's Entry ignores a visibility kwarg
     entry.set_invisible_char("●")
     entry.connect("activate", lambda *_: on_activate())
@@ -60,6 +61,7 @@ class HintEntry(Overlay):
 
     def __init__(self, hint: str, *classes: str, hint_class: str = "ui-entry-hint"):
         self.entry = Entry(h_expand=True, style_classes=classes)
+        self.entry.get_accessible().set_name(hint)
         self.hint = text(hint, hint_class, xalign=0)
         self.hint.set_no_show_all(True)  # a show_all() of the panel must not put it over typed text
         super().__init__(child=self.entry, overlays=[self.hint], h_expand=True)

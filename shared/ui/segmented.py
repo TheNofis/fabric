@@ -73,7 +73,7 @@ class Glider:
         target = self.target()
         if target is None or self.origin is None or self.progress >= 1:
             return target
-        return tuple(a + (b - a) * self.progress for a, b in zip(self.origin, target))  # type: ignore[return-value]
+        return tuple(a + (b - a) * self.progress for a, b in zip(self.origin, target, strict=True))  # type: ignore[return-value]
 
     def paint(self, _widget: Gtk.Widget, cr: Any) -> bool:
         if self.follow:
@@ -105,7 +105,7 @@ class Segmented(Box):
             children: list[Gtk.Widget] = list(self.items)
         else:
             children = []
-            for option, label in zip(options, self.items):
+            for option, label in zip(options, self.items, strict=True):
                 btn = cursor(Button(child=label, style_classes=("ui-segment-btn",), on_clicked=lambda _w, opt=option: on_select(opt)), "pointer")
                 btn.set_hexpand(True)
                 children.append(btn)
@@ -115,7 +115,7 @@ class Segmented(Box):
 
     def select(self, option: str, animate: bool = True) -> None:
         """animate=False lands the thumb at once (initial state); unknown options leave it where it is."""
-        for label, item in zip(self.items, self.options):
+        for label, item in zip(self.items, self.options, strict=True):
             flag(label, "active", item == option)
         if option in self.options:
             self.glider.to(self.options.index(option), animate)

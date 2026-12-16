@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fabric.core.service import Property
+from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk
 
 from services import hyprland
@@ -190,6 +191,23 @@ class Centered:
         window.connect("hide", lambda *_: cls.notify())
 
 
+class PopupScroll(ScrolledWindow):
+    """Layer surfaces can get GTK's minimum height, even when the natural height fits."""
+
+    def __init__(self, child: Gtk.Widget, height: int):
+        super().__init__(child=child, h_scrollbar_policy="never", v_scrollbar_policy="automatic")
+        self.set_max_content_height(height)
+        self.set_can_focus(False)
+
+    def do_get_preferred_height(self) -> tuple[int, int]:
+        _, height = Gtk.ScrolledWindow.do_get_preferred_height(self)
+        return height, height
+
+    def do_get_preferred_height_for_width(self, width: int) -> tuple[int, int]:
+        _, height = Gtk.ScrolledWindow.do_get_preferred_height_for_width(self, width)
+        return height, height
+
+
 class FocusPopup(PopupWindow):
     """Dismissible popup centred near the top that takes the keyboard (launcher, Dayline, Messages):
     monitor.height // drop below the top edge."""
@@ -218,7 +236,8 @@ class BarPanel(PopupWindow):
     instances: list[BarPanel] = []
 
     def __init__(self, monitor: Monitor, name: str, child: Gtk.Widget):
-        super().__init__(monitor, dismissible=True, title=f"fabric-{name}-{monitor.name}", anchor="top left", child=child)
+        self.scroll = PopupScroll(child, monitor.height - POPUP_TOP - CONTENT_GAP)
+        super().__init__(monitor, dismissible=True, title=f"fabric-{name}-{monitor.name}", anchor="top left", child=self.scroll)
         BarPanel.instances.append(self)
 
     def toggle_at(self, slot: Gtk.Widget) -> None:
@@ -234,6 +253,7 @@ class BarPanel(PopupWindow):
         width = self.get_child().get_preferred_width()[1]
         # 16px = .popup side padding, so the panel's content lines up with the slot's
         x = min(max(x - 16, CONTENT_GAP), self.monitor.width - width - CONTENT_GAP)
+        self.scroll.get_vadjustment().set_value(0)
         self.margin = (POPUP_TOP, 0, 0, x)
         self.show_all()
 
