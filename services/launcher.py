@@ -43,10 +43,20 @@ class Item:
 _BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
            ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow}
 _UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
+_MAX_BITS = 14280  # below Python’s default 4300 decimal digits
 _MATH = {name: value for name, value in vars(math).items() if not name.startswith("_")}
 
 
 def _eval(node: ast.AST) -> float:
+    value = _operation(node)
+    if type(value) is int and value.bit_length() <= _MAX_BITS:
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    raise ValueError("unsupported or oversized result")
+
+
+def _operation(node: ast.AST) -> float:
     match node:
         case ast.Constant(value=int() | float() as value):
             return value
@@ -54,6 +64,8 @@ def _eval(node: ast.AST) -> float:
             left, right = _eval(left), _eval(right)
             if isinstance(op, ast.Pow) and abs(right) > 1000:
                 raise ValueError("exponent too large")  # 9**9**9 would hang the shell
+            if isinstance(op, ast.Pow) and isinstance(left, int) and isinstance(right, int) and (left.bit_length() - 1) * right > _MAX_BITS:
+                raise ValueError("power too large")
             return _BINARY[type(op)](left, right)
         case ast.UnaryOp(op, operand) if type(op) in _UNARY:
             return _UNARY[type(op)](_eval(operand))
@@ -69,16 +81,16 @@ def _eval(node: ast.AST) -> float:
 
 def calc(query: str) -> str | None:
     """Result of an arithmetic query ("2+2*3", "sqrt(2)^2", "10 % 3") or None."""
+    if len(query) > 512:
+        return None
     try:
         tree = ast.parse(query.strip().replace("^", "**").replace("×", "*"), mode="eval").body
         if isinstance(tree, (ast.Constant, ast.Name)):
             return None  # "42" or "pi" alone is not a calculation
         value = _eval(tree)
+        return str(value) if isinstance(value, int) else format(value, ".12g")
     except (SyntaxError, ValueError, TypeError, ArithmeticError, RecursionError):
         return None
-    if isinstance(value, complex):
-        return None
-    return str(value) if isinstance(value, int) else format(value, ".12g")
 
 
 # --- apps --------------------------------------------------------------------
@@ -148,7 +160,7 @@ def rank(query: str, apps: list[Any], usage: dict[str, int] | None = None) -> li
 def load_usage() -> dict[str, int]:
     try:
         return {str(k): int(v) for k, v in json.loads(USAGE_FILE.read_text()).items()}
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError, OverflowError):
         return {}
 
 
@@ -269,8 +281,8 @@ def commands(command: str) -> list[Item]:
 
 # --- clipboard: "c: text" ----------------------------------------------------
 
-def read_clipboard_history(done: Callable[[list[str]], Any]) -> None:
-    """copyq's history, read without blocking the loop: done(entries)."""
+def read_clipboard_history(done: Callable[[list[str] | None], Any]) -> None:
+    """copyq's history, read without blocking the loop: None on failure."""
     if mock.ENABLED:
         done(["git status --short", "https://example.com/project", "Release notes: new panels, voice input and Dayline"])
         return
@@ -279,7 +291,9 @@ def read_clipboard_history(done: Callable[[list[str]], Any]) -> None:
     def finish(ok: bool, out: str, error: str) -> None:
         if not ok:
             print(f"copyq: {error.strip() or 'not running'}", file=sys.stderr)
-        done(out.split("\x1e") if ok and out else [])
+            done(None)
+            return
+        done(out.split("\x1e") if out else [])
 
     capture(["copyq", "eval", "--", script], finish)
 
@@ -326,6 +340,7 @@ class Sources:
         self.usage: dict[str, int] = {} if mock.ENABLED else load_usage()
         self._history: list[str] | None = None
         self._history_gen = 0
+        self.clipboard_hint = ""
 
     def reset(self, apps: list[Any]) -> None:
         if mock.ENABLED:
@@ -349,6 +364,7 @@ class Sources:
             return commands(stripped[1:])
         if stripped.lower().startswith("c:"):
             if self._history is None:
+                self.clipboard_hint = "Loading clipboard history…"
                 self._history = []  # until copyq answers; asked once per open
                 gen = self._history_gen
                 read_clipboard_history(lambda history, g=gen: self._loaded(history, g))
@@ -374,9 +390,12 @@ class Sources:
         # only fuzzy guesses (or nothing): the query is probably meant for the web
         return items[:MAX_RESULTS - 1] + [Item(web_icon, f"Search “{stripped}” in Chromium", lambda: run(BROWSER, SEARCH_URL + quote_plus(stripped)))]
 
-    def _loaded(self, history: list[str], gen: int) -> None:
+    def _loaded(self, history: list[str] | None, gen: int) -> None:
         if gen == self._history_gen:  # not reset() by a newer open in between
-            self._history = history
+            self._history = history or []
+            self.clipboard_hint = "No matching clipboard items" if history else "Clipboard history is empty"
+            if history is None:
+                self.clipboard_hint = "Start CopyQ, then reopen the launcher"
             self.on_change()
 
     def item(self, app: Any, app_icon: Callable[[Any], Any]) -> Item:
@@ -400,12 +419,13 @@ class Sources:
 def check() -> None:
     App = type("App", (), {})
     apps = [App(), App(), App()]
-    for app, (name, generic, exe) in zip(apps, (("Firefox", "Web Browser", "firefox"), ("Kitty", "Terminal", "kitty"), ("Nautilus", "Files", "nautilus"))):
+    for app, (name, generic, exe) in zip(apps, (("Firefox", "Web Browser", "firefox"), ("Kitty", "Terminal", "kitty"), ("Nautilus", "Files", "nautilus")), strict=True):
         app.display_name, app.name, app.generic_name, app.executable = name, name, generic, exe
     assert rank("", apps) == []
     assert rank("fi", apps) == [apps[0], apps[2]]  # name prefix before generic-name match
     assert rank("TERM", apps) == [apps[1]]
     assert [calc(q) for q in ("2+2*3", "2^10", "10/4", "sqrt(16)", "-3", "(1+2)*pi")] == ["8", "1024", "2.5", "4", "-3", "9.42477796077"]
+    assert all(calc(q) is None for q in ("frexp(8)", "modf(1.2)", "factorial(1000)^2", "((9^999)^999)^999", "1+" * 300 + "1"))
     assert [calc(q) for q in ("42", "pi", "firefox", "9**9**9", "1/0", "sqrt(-1)", "__import__('os')", "(-8)**0.5", "factorial(10**6)")] == [None] * 9
     assert fuzzy("   ", "Chromium") is None
     assert rank("fi", apps, {"Nautilus": 5}) == [apps[0], apps[2]]  # prefix beats usage

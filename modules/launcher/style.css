@@ -6,7 +6,7 @@
 }
 .launcher-search { padding: 10px 12px; }
 .launcher-icon { color: @muted; font-size: 20px; }
-.launcher-entry { color: @fg; caret-color: @accent; font-size: 20px; font-weight: 300; }
+.launcher-entry { color: @fg; caret-color: @focus; font-size: 20px; font-weight: 300; }
 .launcher-placeholder { color: @hint; font-size: 20px; font-weight: 300; }
 .launcher-entry selection { background-color: alpha(@accent, 0.45); }
 .launcher-hint { color: @muted; font-size: 12px; padding: 0 12px 8px 42px; }
@@ -18,8 +18,8 @@
 .launcher-row.selected .launcher-name { font-weight: 600; }
 .launcher-glyph { min-width: 28px; color: @icon; font-size: 20px; }
 /* SSH hosts: the target reads like the command it runs, a quiet mono line under the name. */
-.launcher-detail { color: @muted; font-family: "JetBrainsMono Nerd Font"; font-feature-settings: "tnum 0"; font-size: 11px; margin-top: 1px; }
-.launcher-row.selected .launcher-detail { color: @muted; }
+.launcher-detail { color: @muted; font-family: "JetBrainsMono Nerd Font"; font-feature-settings: "tnum 0"; font-size: 12px; margin-top: 1px; }
+.launcher-row.selected .launcher-detail { color: @icon; }
 .launcher-row.armed { background-color: @critical_fill; }
 .launcher-row.armed, .launcher-row.armed * { color: white; }
 .launcher-row.armed .launcher-name { font-weight: 600; }
