@@ -94,7 +94,7 @@ class Dayline(Module):
         """dayline-mcp.py: JSON in, {"result"} or {"error"} out (fabric reports a raised exception as success)."""
         try:
             return json.dumps({"result": api.call(self.notes, command, json.loads(args))}, ensure_ascii=False)
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError, RecursionError, OSError, OverflowError) as error:
             return json.dumps({"error": str(error)}, ensure_ascii=False)
 
     @staticmethod

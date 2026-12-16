@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from modules.dayline.times import next_occurrence
-from services.state import State
+from services.state import State, backup_broken
 from services import mock
 
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
@@ -21,7 +21,7 @@ OLD_NOTES_FILE = DATA / "fabric-shell" / "notes.json"  # before the rename to Da
 
 
 def stamp(moment: datetime | None = None) -> str:
-    """UTC ISO time with a fixed shape, so last-write-wins compares strings."""
+    """UTC ISO time shared with iCloud reminders."""
     return (moment or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
 
 
@@ -42,7 +42,9 @@ class Note:
     repeat: list[int] = field(default_factory=list)  # iCloud recurrence [frequency, interval], [] if none
     list_id: str = ""  # iCloud list, "" before the first sync
     remote_id: str = ""  # iCloud reminder, "" until pushed
-    modified: str = ""  # stamp() of the last change, for last-write-wins
+    modified: str = ""  # stamp() of the last change
+    revision: int = 0  # local edits, independent of iCloud timestamps
+    copy_id: str = ""  # confirmed creation in a sync round that has not finished
     dirty: bool = False  # changed here, iCloud has not heard yet
     deleted: bool = False  # tombstone kept until iCloud hears about the delete
 
@@ -82,6 +84,7 @@ class Notes(State):
                 Note(4, "", "", "Ideas for the next iteration", desc="Keep the bar quiet and useful", list_id="mock"),
                 Note(6, today.isoformat(), "16:00", "Sprint review", list_id="work"),
             ]
+            self.next_id = max(note.id for note in self.all) + 1
             self.lists = [["mock", "Personal", "#4A90E2"], ["work", "Work", "#FF9500"]]
             self.list = "mock"
             self.cursor = "mock"
@@ -95,13 +98,32 @@ class Notes(State):
             data = json.loads(path.read_text())
             data = {"notes": data} if isinstance(data, list) else data  # the pre-iCloud file was a bare list
             notes = [Note(**item) for item in data.get("notes", [])]
+            if any(type(n.id) is not int or n.id <= 0 for n in notes) or len({n.id for n in notes}) != len(notes):
+                raise ValueError("invalid or duplicate note id")
+            for note in notes:
+                if not all(isinstance(v, str) for v in (note.day, note.time, note.text, note.desc, note.done, note.remote_id, note.list_id, note.copy_id)):
+                    raise ValueError("invalid note fields")
+                if note.day:
+                    date.fromisoformat(note.day)
+                if note.time:
+                    datetime.strptime(note.time, "%H:%M")
+                if note.done:
+                    date.fromisoformat(note.done)
+                if type(note.revision) is not int or not isinstance(note.repeat, list):
+                    raise ValueError("invalid note revision or recurrence")
+            lists = data.get("lists", [])
+            if not isinstance(lists, list) or not all(isinstance(row, list) and len(row) == 3 and all(isinstance(v, str) for v in row) for row in lists):
+                raise ValueError("invalid reminder lists")
+            if type(data.get("next_id", 1)) is not int:
+                raise ValueError("invalid next id")
         except FileNotFoundError:
             data, notes = {}, []
         except (ValueError, TypeError, AttributeError) as error:
             # keep the broken file for the user instead of overwriting it with an empty list
-            path.replace(path.with_suffix(".broken.json"))
+            backup_broken(path)
             print(f"notes: {path} unreadable ({error}), moved aside", file=sys.stderr)
             data, notes = {}, []
+        self.next_id = max(data.get("next_id", 1), max((n.id for n in notes), default=0) + 1)
         self.all = sorted(notes, key=self.order)
         self.lists: list[list[str]] = data.get("lists", [])  # [id, title, color] of every iCloud list
         self.list: str = data.get("list", "")  # where new notes go: the last list used
@@ -132,9 +154,12 @@ class Notes(State):
     def find(self, note_id: int) -> Note | None:
         return next((note for note in self.all if note.id == note_id), None)
 
+    def _allocate(self) -> int:
+        self.next_id += 1
+        return self.next_id - 1
+
     def add(self, day: date | None, time: str, text: str, now: datetime | None = None, **fields: Any) -> None:
-        next_id = max((note.id for note in self.all), default=0) + 1
-        note = Note(next_id, day.isoformat() if day else "", time if day else "", text, **fields)
+        note = Note(self._allocate(), day.isoformat() if day else "", time if day else "", text, **fields)
         note.list_id = note.list_id or self.list
         self.list = note.list_id  # the next note goes to the same list
         self._save([*self.all, self._touched(self._armed(note, now))], local=True)
@@ -168,15 +193,15 @@ class Notes(State):
     def delete(self, note_id: int) -> None:
         if self.find(note_id) is None:
             return
-        # an iCloud note leaves a tombstone, so an offline delete still reaches iCloud later
+        # A create may already be in flight before we know the remote id.
         self._save([
-            self._touched(replace(note, deleted=True)) if note.remote_id else None
+            self._touched(replace(note, deleted=True)) if note.remote_id or self.cursor is not None else None
             for note in self.all if note.id == note_id
         ] + [note for note in self.all if note.id != note_id], local=True)
 
     @staticmethod
     def _touched(note: Note) -> Note:
-        return replace(note, modified=stamp(), dirty=True)
+        return replace(note, modified=stamp(), revision=note.revision + 1, dirty=True)
 
     @staticmethod
     def _armed(note: Note, now: datetime | None) -> Note:
@@ -198,51 +223,56 @@ class Notes(State):
     def pending(self) -> list[Note]:
         return [replace(note) for note in self.all if note.dirty]
 
-    def applied(self, pushed: list[tuple[int, str, Note | None]], changes: list[tuple[str, Note | None]],
+    def remember_copies(self, pending: list[Note]) -> None:
+        copies = {n.id: n.copy_id for n in pending if n.copy_id}
+        if copies:
+            self._save([replace(n, copy_id=copies[n.id]) if n.id in copies else n for n in self.all])
+
+    def applied(self, pushed: list[tuple[int, int, Note | None]], changes: list[tuple[str, Note | None]],
                 lists: list[list[str]], cursor: str, now: datetime | None = None) -> None:
-        """Takes in one sync round: what was pushed ((id, its `modified` then, the reminder as a
+        """Takes in one sync round: what was pushed ((id, its revision then, the reminder as a
         Note or None once deleted)), the iCloud changes ((reminder id, Note or None if deleted)),
         the lists and the new cursor."""
+        ids = [item[0] for item in lists]
         first = self.cursor is None
-        notes = {note.id: note for note in self.all}
-        for note_id, modified, remote in pushed:
+        notes = {note.id: replace(note) for note in self.all}
+        for note_id, revision, remote in pushed:
             note = notes.get(note_id)
             if not note:
                 continue
-            if note.deleted and note.modified == modified:
+            if note.deleted and remote is None and note.revision == revision:
                 del notes[note_id]
             elif remote:
-                note.remote_id, note.list_id = remote.remote_id, remote.list_id
-                note.dirty = note.modified != modified  # edited again while in flight: push again
+                note.remote_id, note.copy_id = remote.remote_id, ""
+                if note.revision == revision and (note.list_id not in ids or remote.list_id == note.list_id):
+                    note.list_id, note.dirty = remote.list_id, False
         by_remote = {note.remote_id: note for note in notes.values() if note.remote_id}
         cutoff = ((now or datetime.now()).date() - KEEP_DONE).isoformat()
         for remote_id, remote in changes:
             note = by_remote.get(remote_id)
-            if remote is None:
-                if note and note.dirty and not note.deleted:
-                    note.remote_id = ""  # deleted there, edited here: the edit comes back as a new reminder
-                elif note:
-                    del notes[note.id]
+            # Remaining dirty notes were edited during the request. Ignore its echo, even in the same second.
+            if note and note.dirty:
+                if remote is None and not note.deleted:
+                    note.remote_id = ""
                 continue
-            if remote.done and remote.done < cutoff:
-                if note and not note.dirty:
+            if remote is None or (remote.done and remote.done < cutoff):
+                if note:
                     del notes[note.id]
+                    by_remote.pop(remote_id)
                 continue
             if note is None and first:  # first sync: a local note typed the same is that reminder
                 note = next((n for n in notes.values() if not n.remote_id and (n.day, n.time, n.text) == (remote.day, remote.time, remote.text)), None)
             if note is None:
-                note = self._armed(replace(remote, id=max(notes, default=0) + 1), now)
+                note = self._armed(replace(remote, id=self._allocate()), now)
                 notes[note.id] = by_remote[remote_id] = note
                 continue
-            if note.dirty and note.remote_id and note.modified > remote.modified:
-                continue  # last write wins: ours is newer
             moved = (note.day, note.time) != (remote.day, remote.time)
-            notes[note.id] = note = replace(remote, id=note.id, fired=note.fired)
+            notes[note.id] = note = replace(remote, id=note.id, fired=note.fired, revision=note.revision)
             if moved:
                 self._armed(note, now)
             by_remote[remote_id] = note
+        previous = self.lists, self.list, self.cursor
         self.lists, self.cursor = lists, cursor
-        ids = [item[0] for item in lists]
         if ids and self.list not in ids:
             self.list = ids[0]
         for note in notes.values():  # notes made before the first sync go to the default list
@@ -250,8 +280,12 @@ class Notes(State):
                 note.dirty = True
                 if note.list_id not in ids:
                     note.list_id = self.list
-        self._save(list(notes.values()))
-        if self.pending():
+        try:
+            self._save(list(notes.values()))
+        except OSError:
+            self.lists, self.list, self.cursor = previous
+            raise
+        if ids and self.pending():
             self.on_change()
 
     def _save(self, notes: list[Note | None], local: bool = False) -> None:
@@ -262,12 +296,12 @@ class Notes(State):
         cutoff = (date.today() - KEEP_DONE).isoformat()
         # completed long ago and already in iCloud: forget it here
         notes = sorted((note for note in notes if note and not (note.done and note.done < cutoff and not note.dirty)), key=self.order)
-        self.all = notes
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(".tmp")
-        data = {"notes": [asdict(note) for note in notes], "lists": self.lists, "list": self.list, "cursor": self.cursor}
+        data = {"next_id": self.next_id, "notes": [asdict(note) for note in notes], "lists": self.lists, "list": self.list, "cursor": self.cursor}
         temp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
         temp.replace(self.path)  # atomic: a crash mid-write never truncates the notes
+        self.all = notes
         self.emit(self.visible(notes))
         if local:
             self.on_change()
@@ -305,3 +339,20 @@ def check() -> None:
     assert [n.text for n in Notes(path).value] == ["Buy milk", "Standup"]  # persisted
     path.write_text("{broken")
     assert Notes(path).value == [] and path.with_suffix(".broken.json").exists()
+    path.write_text("{broken again")
+    assert Notes(path).value == [] and path.with_suffix(".broken.json").read_text() == "{broken"
+    assert path.with_suffix(".broken.1.json").read_text() == "{broken again"
+    path.write_text('[{"id":7,"day":"","time":"","text":"legacy"}]')
+    notes = Notes(path)
+    notes.delete(7)
+    notes = Notes(path)
+    notes.add(None, "", "new")
+    assert notes.value[0].id == 8
+    from unittest.mock import patch
+    with patch.object(Path, "replace", side_effect=OSError("disk full")):
+        try:
+            notes.applied([], [], [["L1", "Work", ""]], "new cursor")
+        except OSError:
+            assert notes.cursor is None and not notes.lists and notes.value == Notes(path).value
+        else:
+            raise AssertionError("failed save advanced cursor")

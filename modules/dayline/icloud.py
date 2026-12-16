@@ -51,26 +51,35 @@ def due_of(note: Note) -> tuple[datetime | None, bool]:
 
 def push(service: Any, note: Note, list_id: str, zone: str) -> Note | None:
     """Sends one local change; returns the reminder as a Note, None once deleted."""
-    reminder = None
-    if note.remote_id:
+    def lookup(rid: str):
+        if not rid:
+            return None
         try:
-            reminder = service.get(note.remote_id)
-        except LookupError:  # gone there already
-            pass
-        if reminder and reminder.deleted:  # iCloud soft-deletes: get() still returns it
-            reminder = None
+            item = service.get(rid)
+        except LookupError:
+            return None
+        return None if item.deleted else item
+
+    source = lookup(note.remote_id)
+    copy = lookup(note.copy_id)
     if note.deleted:
-        if reminder:
-            service.delete(reminder)
+        for item in (source, copy):
+            if item:
+                service.delete(item)
         return None
-    if reminder and reminder.list_id != list_id:
-        # ponytail: moving lists is delete + create, the recurrence rule does not travel along
-        service.delete(reminder)
-        reminder = None
+
+    moving = source is not None and (source.list_id != list_id or copy is not None)
+    reminder = copy if moving or not source else source
+    rules = []
+    if moving and source.recurrence_rule_ids:
+        rules = service.recurrence_rules_for(source)
+        if len(rules) != len(source.recurrence_rule_ids):
+            raise ValueError("incomplete recurrence rules, keeping original reminder")
     due, all_day = due_of(note)
     if reminder is None:
         reminder = service.create(list_id=list_id, title=note.text, desc=note.desc, completed=bool(note.done), due_date=due,
                                   priority=note.priority, flagged=note.flagged, all_day=all_day, time_zone=None if all_day else zone)
+        note.copy_id = reminder.id  # retry an interrupted round against this copy
     else:
         if reminder.completed != bool(note.done):
             reminder.completed_date = None  # set anew on completion
@@ -78,6 +87,13 @@ def push(service: Any, note: Note, list_id: str, zone: str) -> Note | None:
         reminder.due_date, reminder.all_day, reminder.time_zone = due, all_day, None if all_day else zone
         reminder.priority, reminder.flagged = note.priority, note.flagged
         service.update(reminder)
+    if moving:
+        for rule in rules[len(reminder.recurrence_rule_ids):]:
+            service.create_recurrence_rule(reminder, frequency=rule.frequency, interval=rule.interval,
+                                           occurrence_count=rule.occurrence_count, first_day_of_week=rule.first_day_of_week)
+        service.delete(source)
+    elif not source and note.repeat and not reminder.recurrence_rule_ids:
+        service.create_recurrence_rule(reminder, frequency=note.repeat[0], interval=note.repeat[1])
     return from_reminder(reminder, note.repeat)
 
 
@@ -89,7 +105,7 @@ def exchange(service: Any, pending: list[Note], cursor: str | None, default_list
     fallback = default_list if default_list in ids else (ids[0] if ids else "")
     # the first round only reads: local notes are matched against iCloud before any is pushed
     pushed = [] if not ids or cursor is None else [
-        (note.id, note.modified, push(service, note, note.list_id if note.list_id in ids else fallback, zone))
+        (note.id, note.revision, push(service, note, note.list_id if note.list_id in ids else fallback, zone))
         for note in pending
     ]
     new_cursor = service.sync_cursor()  # taken before reading: a change racing the read comes again next round
@@ -117,7 +133,7 @@ def connect() -> Any:
         # pyicloud falls back to password auth after a failed token request, even when offline.
         token_error = getattr(error.__context__, "__cause__", None)
         if isinstance(token_error, PyiCloudAPIResponseException) and token_error.code in (None, 429, 502, 503, 504):
-            raise token_error
+            raise token_error from error
         raise LoginNeeded from error
     if api.requires_2fa or api.requires_2sa:
         raise LoginNeeded
@@ -174,10 +190,12 @@ class Sync:
             GLib.idle_add(self.done, result, None, account_mtime)
         except Exception as error:  # noqa: BLE001 — offline, Apple hiccup, expired session: next round retries
             self.service = None
-            GLib.idle_add(self.done, None, error, account_mtime)
+            GLib.idle_add(self.done, None, error, account_mtime, pending)
 
-    def done(self, result: tuple | None, error: Exception | None, account_mtime: int) -> bool:
+    def done(self, result: tuple | None, error: Exception | None, account_mtime: int, pending: list[Note] | None = None) -> bool:
         self.busy = False
+        if pending:
+            self.notes.remember_copies(pending)
         if result:
             self.notes.applied(*result)
             if self.blocked is not None:
@@ -285,7 +303,7 @@ def check_login() -> None:
                 try:
                     raise PyiCloudFailedLoginException("Invalid authentication token") from PyiCloudAPIResponseException("Request failed")
                 except PyiCloudFailedLoginException:
-                    raise PyiCloudFailedLoginException("No password set")
+                    raise PyiCloudFailedLoginException("No password set") from None
 
             api.authenticate.side_effect = offline
             try:
@@ -359,7 +377,12 @@ def check() -> None:
                 yield SimpleNamespace(reminder_id=rid, reminder=copy(self.items[rid]))
 
         def recurrence_rules_for(self, reminder):
-            return [SimpleNamespace(frequency=2, interval=1)]  # weekly
+            return [SimpleNamespace(frequency=2, interval=1, occurrence_count=4, first_day_of_week=1)]  # weekly
+
+        def create_recurrence_rule(self, reminder, **rule):
+            assert rule == dict(frequency=2, interval=1, occurrence_count=4, first_day_of_week=1)
+            reminder.recurrence_rule_ids = ["copied"]
+            self.write(reminder)
 
     def sync(store: Notes, cloud: FakeReminders) -> None:
         store.applied(*exchange(cloud, store.pending(), store.cursor, store.list, "UTC"))
@@ -435,6 +458,42 @@ def check() -> None:
     assert store.find(gym.id).day == (later + timedelta(days=7)).isoformat() and not store.find(gym.id).done
     sync(store, cloud)
     assert cloud.items[gym.remote_id].due_date.astimezone().date() == later + timedelta(days=7) and not cloud.items[gym.remote_id].completed
+
+    from unittest.mock import patch
+
+    # A failed move never drops the original. A retry reuses the already created target.
+    store.update(gym.id, later, "18:00", "Gym", list_id="L1")
+    for failure in ("create", "create_recurrence_rule", "delete", "sync_cursor"):
+        batch = store.pending()
+        with patch.object(cloud, failure, side_effect=OSError("offline")):
+            try:
+                exchange(cloud, batch, store.cursor, store.list, "UTC")
+            except OSError:
+                store.remember_copies(batch)
+            else:
+                raise AssertionError(failure)
+        store = Notes(path)
+        assert not cloud.items[gym.remote_id].deleted or failure == "sync_cursor"
+    sync(store, cloud)
+    copies = [r for r in cloud.items.values() if r.title == "Gym" and not r.deleted]
+    assert len(copies) == 1 and copies[0].recurrence_rule_ids == ["copied"] and copies[0].list_id == "L1"
+
+    with patch("modules.dayline.store.stamp", return_value=stamp()):
+        store.add(None, "", "first")
+        first = store.pending()[0]
+        result = exchange(cloud, store.pending(), store.cursor, store.list, "UTC")
+        store.delete(first.id)
+        store.add(None, "", "second")
+        store.applied(*result)
+        second = next(n for n in store.value if n.text == "second")
+        assert second.id != first.id and not second.remote_id and store.find(first.id).deleted
+        result = exchange(cloud, store.pending(), store.cursor, store.list, "UTC")
+        store.update(second.id, None, "", "newer", list_id="L1")
+        store.applied(*result)
+        assert store.find(first.id) is None and store.find(second.id).dirty
+        assert store.find(second.id).text == "newer" and store.find(second.id).list_id == "L1"
+        sync(store, cloud)
+        assert cloud.get(store.find(second.id).remote_id).title == "newer"
 
     # completed over a week ago: not shown, then forgotten
     old = cloud.create("L0", "Old task", completed=True)
