@@ -81,7 +81,7 @@ class LauncherWindow(FocusPopup):
         self.items = self.sources.search(query, lambda app: app.get_icon_pixbuf(28, "application-x-executable"), self.web_icon)
         term = query.strip().lower()
         if not term:
-            self.hint.set_text("> command     c: clipboard     :emoji     ssh")
+            self.hint.set_text("> command     c: clipboard     :emoji     ssh     pw password")
         elif not self.items:
             if term.startswith("c:"):
                 self.hint.set_text(self.sources.clipboard_hint)

@@ -65,6 +65,11 @@ with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system 
     sources = Sources()
     sources.reset([])
     assert sources.search("ssh", lambda app: app.icon, "web")[0].detail == "dev@build.example"
+    with patch("services.launcher.copy_text") as copy:
+        item = sources.search("pw", lambda app: app.icon, "web")[0]
+        copy.assert_not_called()
+        item.action()
+        assert len(copy.call_args.args[0]) == 32 and copy.call_args.kwargs["sensitive"]
     assert sources.search("c:", lambda app: app.icon, "web")[0].label == "git status --short"
     with TemporaryDirectory() as directory:
         path = Path(directory) / "notes.json"

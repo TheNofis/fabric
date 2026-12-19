@@ -48,11 +48,15 @@ def capture(args: list[str], done: Callable[[bool, str, str], Any]) -> None:
     process.communicate_utf8_async(None, None, finish)
 
 
-def copy_text(value: str) -> None:
+def copy_text(value: str, *, sensitive: bool = False) -> None:
     """A layer surface rarely holds the keyboard serial GTK needs to own the Wayland selection; wl-copy does."""
     if mock.ENABLED:
         return
     try:
+        if sensitive:
+            process = Gio.Subprocess.new(["wl-copy", "--sensitive"], Gio.SubprocessFlags.STDIN_PIPE)
+            process.communicate_utf8_async(value, None, None)
+            return
         Gio.Subprocess.new(["wl-copy", "--", value], Gio.SubprocessFlags.NONE)
     except GLib.Error as error:
         print(f"copy: {error.message}", file=sys.stderr)

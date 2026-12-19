@@ -7,6 +7,7 @@ import json
 import math
 import operator
 import re
+import secrets
 import sys
 import tomllib
 import unicodedata
@@ -371,7 +372,11 @@ class Sources:
             return clipboard(stripped[2:], self._history)
         if stripped.startswith(":"):
             return [Item(char, name, lambda char=char: copy_text(char)) for char, name in emoji(stripped[1:])]
-        items = []
+        if stripped.lower() in ("pw", "password", "пароль"):
+            items = [Item("\U000F0306", "Generate and copy a 32-character password",
+                          lambda: copy_text(secrets.token_urlsafe(24), sensitive=True))]
+        else:
+            items = []
         if (url := as_url(stripped)) is not None:
             items.append(Item(web_icon, f"Open {url}", lambda: run(BROWSER, url)))
         if (result := calc(stripped)) is not None:
