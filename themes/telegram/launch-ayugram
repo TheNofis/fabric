@@ -1,0 +1,7 @@
+#!/bin/sh
+# A package upgrade should take precedence over a local build based on an older release.
+app="$HOME/.local/opt/ayugram-fabric/AyuGram"
+if [ -x "$app" ] && [ "$(pacman -Q ayugram-desktop-bin 2>/dev/null)" = "ayugram-desktop-bin 7.2.9-1" ]; then
+    exec "$app" "$@"
+fi
+exec /usr/bin/AyuGram "$@"

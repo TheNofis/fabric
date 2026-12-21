@@ -1,0 +1,613 @@
+diff --git a/Telegram/SourceFiles/chat_helpers/message_field.cpp b/Telegram/SourceFiles/chat_helpers/message_field.cpp
+index b6ffc13..619c980 100644
+--- a/Telegram/SourceFiles/chat_helpers/message_field.cpp
++++ b/Telegram/SourceFiles/chat_helpers/message_field.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "chat_helpers/message_field.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "history/history_widget.h"
+ #include "history/history.h" // History::session
+@@ -812,7 +813,7 @@ void InitMessageFieldFade(
+ 			auto p = QPainter(&fade);
+ 
+ 			auto gradient = QLinearGradient(0, 1, 0, size.height());
+-			gradient.setStops({ { 0., bg->c }, { .9, Qt::transparent } });
++			gradient.setStops({ { 0., Fabric::FieldColor(bg)->c }, { .9, Qt::transparent } });
+ 			p.setPen(Qt::NoPen);
+ 			p.setBrush(gradient);
+ 			p.drawRect(Rect(size));
+diff --git a/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp b/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+index e8dd8b3..1cb69f4 100644
+--- a/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_inner_widget.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "dialogs/dialogs_inner_widget.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "dialogs/dialogs_three_state_icon.h"
+ #include "dialogs/ui/chat_search_empty.h"
+@@ -1023,6 +1024,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
+ 	auto fullWidth = width();
+ 	const auto r = e->rect();
+ 	auto dialogsClip = r;
++	if (Fabric::Dark()) {
++		Fabric::Fill(p, r, st::dialogsBg->c, Fabric::glass.dialogsAlpha);
++	}
+ 	const auto ms = crl::now();
+ 	const auto childListShown = _childListShown.current();
+ 	auto context = Ui::PaintContext{
+@@ -1220,9 +1224,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
+ 						? history->peer->userpicUniqueKey(
+ 							row->userpicView())
+ 						: std::pair<uint64, uint64>();
+-					if (!cached.badge.isEmpty()) {
+-						q.fillRect(cached.badge, st::dialogsBg);
+-					}
++					q.setCompositionMode(QPainter::CompositionMode_Source);
++					q.fillRect(cached.badge, context.currentBg);
++					q.fillRect(cached.preview, context.currentBg);
+ 					_cachedRows[cacheKey] = std::move(cached);
+ 				});
+ 			paintCachedRowOverlays(p, row, cacheKey, context);
+@@ -2033,6 +2037,9 @@ void InnerWidget::paintPeerSearchResult(
+ }
+ 
+ QBrush InnerWidget::currentBg() const {
++	if (Fabric::Dark() && !_childListShown.current().shown && _aboveIndex < 0) {
++		return Qt::transparent;
++	}
+ 	return anim::brush(
+ 		st::dialogsBg,
+ 		st::dialogsBgOver,
+@@ -3823,13 +3830,13 @@ void InnerWidget::paintAnimatedPreview(
+ 		return;
+ 	}
+ 	if (cached.band.size() != size) {
+-		cached.band = QImage(size, QImage::Format_RGB32);
++		cached.band = QImage(size, QImage::Format_ARGB32_Premultiplied);
+ 		cached.band.setDevicePixelRatio(ratio);
+ 		cached.bandDirty = true;
+ 	}
+ 	if (cached.bandDirty) {
+ 		cached.bandDirty = false;
+-		cached.band.fill(st::dialogsBg->c);
++		cached.band.fill(currentBg().color());
+ 		auto q = Painter(&cached.band);
+ 		q.setInactive(p.inactive());
+ 		q.translate(-geometry.topLeft());
+diff --git a/Telegram/SourceFiles/dialogs/dialogs_widget.cpp b/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+index 2e76757..e21a420 100644
+--- a/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
++++ b/Telegram/SourceFiles/dialogs/dialogs_widget.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "dialogs/dialogs_widget.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "base/call_delayed.h"
+ #include "base/qt/qt_key_modifiers.h"
+@@ -4997,7 +4998,7 @@ void Widget::paintEvent(QPaintEvent *e) {
+ 		_childListShown.current());
+ 	auto above = QRect(0, 0, width(), _scroll->y());
+ 	if (above.intersects(r)) {
+-		p.fillRect(above.intersected(r), bg);
++		Fabric::Fill(p, above.intersected(r), bg.color(), Fabric::glass.dialogsAlpha);
+ 	}
+ 
+ 	auto belowTop = _scroll->y() + _scroll->height();
+@@ -5023,7 +5024,7 @@ void Widget::paintEvent(QPaintEvent *e) {
+ 
+ 	auto below = QRect(0, belowTop, width(), height() - belowTop);
+ 	if (below.intersects(r)) {
+-		p.fillRect(below.intersected(r), bg);
++		Fabric::Fill(p, below.intersected(r), bg.color(), Fabric::glass.dialogsAlpha);
+ 	}
+ }
+ 
+diff --git a/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp b/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
+index 855c500..10ead5e 100644
+--- a/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
++++ b/Telegram/SourceFiles/dialogs/ui/dialogs_layout.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "dialogs/ui/dialogs_layout.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "base/options.h"
+ #include "base/unixtime.h"
+@@ -493,7 +494,12 @@ void PaintRow(
+ 	if (swipeTranslation) {
+ 		p.translate(swipeMirrored ? swipeTranslation : -swipeTranslation, 0);
+ 	}
+-	p.fillRect(geometry, bg);
++	if (Fabric::Dark() && (context.active || context.selected)) {
++		p.fillRect(geometry, context.currentBg);
++		Fabric::Pill(p, geometry, QColor(255, 255, 255, context.active ? 32 : 16), 15, 2);
++	} else {
++		p.fillRect(geometry, bg);
++	}
+ 	if (!(flags & Flag::TopicJumpRipple)) {
+ 		auto ripple = context.active
+ 			? st::dialogsRippleBgActive
+diff --git a/Telegram/SourceFiles/history/history_widget.cpp b/Telegram/SourceFiles/history/history_widget.cpp
+index 520fd33..4015d3f 100644
+--- a/Telegram/SourceFiles/history/history_widget.cpp
++++ b/Telegram/SourceFiles/history/history_widget.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "history/history_widget.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "api/api_compose_with_ai.h"
+ #include "api/api_editing.h"
+@@ -11347,7 +11348,12 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
+ 	}
+ 	p.setInactive(
+ 		controller()->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
+-	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
++	const auto area = myrtlrect(0, backy, width(), backh);
++	if (Fabric::Dark() && !_field->isHidden() && !isRecording()) {
++		Fabric::Pill(p, area, st::filterInputInactiveBg->c, 19, 4);
++	} else {
++		p.fillRect(area, st::historyReplyBg);
++	}
+ 
+ 	const auto media = (!_previewDrawPreview && drawMsgText)
+ 		? drawMsgText->media()
+diff --git a/Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp b/Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+index bb0c43d..0fe49cc 100644
+--- a/Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
++++ b/Telegram/SourceFiles/history/view/controls/history_view_compose_controls.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "history/view/controls/history_view_compose_controls.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "base/call_delayed.h"
+ #include "base/event_filter.h"
+@@ -5693,6 +5694,8 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
+ 				- _st.starsSkip);
+ 		}
+ 		p.drawRoundedRect(full, _st.radius, _st.radius);
++	} else if (Fabric::Dark() && _st.bg.get() == st::historyComposeAreaBg.get()) {
++		Fabric::Pill(p, full, st::filterInputInactiveBg->c, 19, 4);
+ 	} else {
+ 		p.fillRect(clip, _st.bg);
+ 	}
+diff --git a/Telegram/SourceFiles/history/view/history_view_message.cpp b/Telegram/SourceFiles/history/view/history_view_message.cpp
+index 9c0462e..6681391 100644
+--- a/Telegram/SourceFiles/history/view/history_view_message.cpp
++++ b/Telegram/SourceFiles/history/view/history_view_message.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "history/view/history_view_message.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "api/api_suggest_post.h"
+ #include "api/api_transcribes.h"
+@@ -6630,6 +6631,7 @@ Ui::BubbleRounding Message::countMessageRounding() const {
+ 	const auto item = data();
+ 	const auto keyboard = item->inlineReplyKeyboard();
+ 	const auto skipTail = smallBottom
++		|| Fabric::Dark()
+ 		|| (media && media->skipBubbleTail())
+ 		|| (keyboard != nullptr)
+ 		|| item->isFakeAboutView()
+diff --git a/Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp b/Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+index bb75eeb..5710dc9 100644
+--- a/Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
++++ b/Telegram/SourceFiles/history/view/history_view_top_bar_widget.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "history/view/history_view_top_bar_widget.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "history/history.h"
+ #include "history/view/history_view_send_action.h"
+@@ -559,7 +560,7 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
+ 		: -st::topBarHeight;
+ 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
+ 
+-	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
++	Fabric::Fill(p, { 0, 0, width(), st::topBarHeight }, st::topBarBg->c, Fabric::glass.headerAlpha);
+ 	if (slidingTop < 0) {
+ 		p.translate(0, slidingTop + st::topBarHeight);
+ 		paintTopBar(p);
+diff --git a/Telegram/SourceFiles/mainwindow.cpp b/Telegram/SourceFiles/mainwindow.cpp
+index 0338903..cbf374b 100644
+--- a/Telegram/SourceFiles/mainwindow.cpp
++++ b/Telegram/SourceFiles/mainwindow.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "mainwindow.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "data/data_document.h"
+ #include "data/data_session.h"
+@@ -103,7 +104,7 @@ MainWindow::MainWindow(not_null<Window::Controller*> controller)
+ 		Ui::ForceFullRepaint(this);
+ 	}, lifetime());
+ 
+-	setAttribute(Qt::WA_OpaquePaintEvent);
++	setAttribute(Qt::WA_OpaquePaintEvent, !Fabric::Enabled());
+ }
+ 
+ void MainWindow::initHook() {
+diff --git a/Telegram/SourceFiles/ui/controls/emoji_button.cpp b/Telegram/SourceFiles/ui/controls/emoji_button.cpp
+index b2656f5..8c09746 100644
+--- a/Telegram/SourceFiles/ui/controls/emoji_button.cpp
++++ b/Telegram/SourceFiles/ui/controls/emoji_button.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "ui/controls/emoji_button.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "ui/effects/radial_animation.h"
+ #include "ui/effects/ripple_animation.h"
+@@ -24,7 +25,9 @@ EmojiButton::EmojiButton(QWidget *parent, const style::EmojiButton &st)
+ void EmojiButton::paintEvent(QPaintEvent *e) {
+ 	auto p = QPainter(this);
+ 
+-	p.fillRect(e->rect(), _st.bg);
++	if (!Fabric::Dark() || _st.bg.get() != st::historyComposeAreaBg.get()) {
++		p.fillRect(e->rect(), _st.bg);
++	}
+ 	const auto &st = _st.inner;
+ 	paintRipple(p, st.rippleAreaPosition.x(), st.rippleAreaPosition.y(), _rippleOverride ? &(*_rippleOverride)->c : nullptr);
+ 
+diff --git a/Telegram/SourceFiles/ui/rows_scroll_cache.h b/Telegram/SourceFiles/ui/rows_scroll_cache.h
+index 8163620..8a289ac 100644
+--- a/Telegram/SourceFiles/ui/rows_scroll_cache.h
++++ b/Telegram/SourceFiles/ui/rows_scroll_cache.h
+@@ -41,7 +41,8 @@ public:
+ 			p.drawImage(0, 0, i->second);
+ 			return;
+ 		}
+-		auto image = QImage(physicalSize, QImage::Format_RGB32);
++		auto image = QImage(physicalSize, QImage::Format_ARGB32_Premultiplied);
++		image.fill(Qt::transparent);
+ 		image.setDevicePixelRatio(ratio);
+ 		paintToImage(image);
+ 		p.drawImage(0, 0, image);
+diff --git a/Telegram/SourceFiles/window/main_window.cpp b/Telegram/SourceFiles/window/main_window.cpp
+index 999c2b7..b9cb41d 100644
+--- a/Telegram/SourceFiles/window/main_window.cpp
++++ b/Telegram/SourceFiles/window/main_window.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "window/main_window.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "api/api_updates.h"
+ #include "storage/localstorage.h"
+@@ -401,7 +402,8 @@ QImage WithSmallCounter(QImage image, CounterLayerArgs &&args) {
+ }
+ 
+ MainWindow::MainWindow(not_null<Controller*> controller)
+-: _controller(controller)
++: Ui::RpWindow(Fabric::Enabled())
++, _controller(controller)
+ , _positionUpdatedTimer([=] { savePosition(); })
+ , _outdated(Ui::CreateOutdatedBar(body(), cWorkingDir()))
+ , _screenReaderBar(Ui::CreateScreenReaderBar(body(), [=] {
+@@ -688,8 +690,9 @@ int MainWindow::computeMinHeight() const {
+ }
+ 
+ void MainWindow::refreshTitleWidget() {
+-	if (Ui::Platform::NativeWindowFrameSupported()
+-		&& Core::App().settings().nativeWindowFrame()) {
++	if (Fabric::Enabled()
++		|| (Ui::Platform::NativeWindowFrameSupported()
++			&& Core::App().settings().nativeWindowFrame())) {
+ 		setNativeFrame(true);
+ 		if (Platform::NativeTitleRequiresShadow()) {
+ 			_titleShadow.create(this);
+diff --git a/Telegram/SourceFiles/window/section_widget.cpp b/Telegram/SourceFiles/window/section_widget.cpp
+index 4c1bd19..41d590b 100644
+--- a/Telegram/SourceFiles/window/section_widget.cpp
++++ b/Telegram/SourceFiles/window/section_widget.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "window/section_widget.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "mainwidget.h"
+ #include "mainwindow.h"
+@@ -382,6 +383,16 @@ void SectionWidget::PaintBackground(
+ 		QRect clip,
+ 		bool paused) {
+ 	auto p = QPainter(widget);
++	const auto &solid = theme->background().colorForFill;
++	if (Fabric::Dark() && solid && solid->lightness() < 128) {
++		// The Fabric wallpaper is the same solid tint as the shell and Foot.
++		// Keep the previous treatment for unrelated dark wallpapers.
++		const auto fabric = (*solid == QColor(99, 99, 102));
++		Fabric::Fill(p, clip,
++			fabric ? Fabric::glass.chat : solid->darker(150),
++			fabric ? Fabric::glass.chatAlpha : 160);
++		return;
++	}
+ 	if (fromy) {
+ 		p.translate(0, fromy);
+ 		clip = clip.translated(0, -fromy);
+diff --git a/Telegram/SourceFiles/window/themes/window_theme.cpp b/Telegram/SourceFiles/window/themes/window_theme.cpp
+index 84a9b06..2b4c7fe 100644
+--- a/Telegram/SourceFiles/window/themes/window_theme.cpp
++++ b/Telegram/SourceFiles/window/themes/window_theme.cpp
+@@ -33,6 +33,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "lang/lang_keys.h"
+ #include "ui/chat/chat_theme.h"
+ #include "ui/image/image.h"
++#include "ui/fabric_glass.h"
++#include <QtCore/QSettings>
++#include <QtCore/QStandardPaths>
+ #include "ui/style/style_palette_colorizer.h"
+ #include "ui/ui_utility.h"
+ #include "ui/boxes/confirm_box.h"
+@@ -214,14 +217,67 @@ SetResult setColorSchemeValue(
+ 	Unexpected("Value after palette.setColor().");
+ }
+ 
++[[nodiscard]] bool IsFabricTheme(const Object &object) {
++	return Fabric::Enabled() && !object.cloud.id
++		&& QFileInfo(object.pathAbsolute).fileName() == u"fabric.tdesktop-theme"_q;
++}
++
++struct FabricConfig {
++	Fabric::Glass glass;
++	QMap<QByteArray, QByteArray> colors;
++};
++
++[[nodiscard]] const FabricConfig &LocalFabricConfig() {
++	// Read once at startup, outside paint events. Missing keys inherit the theme.
++	static const auto result = [] {
++		auto config = FabricConfig();
++		const auto path = QStandardPaths::writableLocation(
++			QStandardPaths::GenericConfigLocation) + u"/ayugram/theme.ini"_q;
++		QSettings ini(path, QSettings::IniFormat);
++		const auto color = [&](const QString &key) {
++			auto hex = ini.value(key).toString().trimmed();
++			if (hex.startsWith('#')) hex.remove(0, 1);
++			return (hex.size() == 6) ? QColor::fromString(u"#"_q + hex) : QColor();
++		};
++		ini.beginGroup(u"glass"_q);
++		const auto alpha = [&](const QString &key, int &target) {
++			auto ok = false;
++			const auto value = ini.value(key).toDouble(&ok);
++			if (ok && value >= 0. && value <= 1.) target = qRound(value * 255);
++		};
++		auto &glass = config.glass;
++		const auto tint = color(u"chat"_q);
++		if (tint.isValid()) glass.chat = tint;
++		alpha(u"chat-opacity"_q, glass.chatAlpha);
++		alpha(u"dialogs-opacity"_q, glass.dialogsAlpha);
++		alpha(u"folders-opacity"_q, glass.foldersAlpha);
++		alpha(u"header-opacity"_q, glass.headerAlpha);
++		ini.endGroup();
++		ini.beginGroup(u"colors"_q);
++		for (const auto &key : ini.childKeys()) {
++			const auto rgb = color(key);
++			if (rgb.isValid()) config.colors.insert(key.toLatin1(), rgb.name().toLatin1());
++		}
++		return config;
++	}();
++	return result;
++}
++
+ bool loadColorScheme(
+ 		const QByteArray &content,
+ 		const style::colorizer &colorizer,
+ 		Instance *out) {
+ 	auto unsupported = QMap<QLatin1String, QLatin1String>();
++	const auto overrides = (Fabric::Enabled() && content.startsWith("// Fabric Graphite:"))
++		? &LocalFabricConfig().colors
++		: nullptr;
+ 	return ReadPaletteValues(content, [&](QLatin1String name, QLatin1String value) {
+ 		// Find the named value in the already read unsupported list.
+ 		value = unsupported.value(value, value);
++		if (overrides) {
++			const auto i = overrides->constFind(QByteArray(name.data(), name.size()));
++			if (i != overrides->cend()) value = QLatin1String(i.value());
++		}
+ 
+ 		auto result = setColorSchemeValue(name, value, colorizer, out);
+ 		if (result == SetResult::NotFound) {
+@@ -426,6 +482,10 @@ bool InitializeFromSaved(Saved &&saved) {
+ 
+ 	const auto editing = ReadEditingPalette();
+ 	GlobalBackground.createIfNull();
++	// The palette cache only tracks the archive, not local theme.ini changes.
++	if (!editing && IsFabricTheme(saved.object)) {
++		return LoadTheme(saved.object.content, style::colorizer(), std::nullopt);
++	}
+ 	if (!editing && InitializeFromCache(saved.object.content, saved.cache)) {
+ 		return true;
+ 	}
+@@ -1013,6 +1073,7 @@ void ChatBackground::setTileNightValue(bool tile) {
+ }
+ 
+ void ChatBackground::setThemeObject(const Object &object) {
++	Fabric::glass = IsFabricTheme(object) ? LocalFabricConfig().glass : Fabric::Glass();
+ 	_themeObject = object;
+ 	_themeObject.content = QByteArray();
+ }
+diff --git a/Telegram/SourceFiles/window/window_filters_menu.cpp b/Telegram/SourceFiles/window/window_filters_menu.cpp
+index 0c49456..c83306c 100644
+--- a/Telegram/SourceFiles/window/window_filters_menu.cpp
++++ b/Telegram/SourceFiles/window/window_filters_menu.cpp
+@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
+ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ */
+ #include "window/window_filters_menu.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "menu/menu_mark_as_read.h"
+ #include "mainwindow.h"
+@@ -139,9 +140,7 @@ void FiltersMenu::setup() {
+ 	_outer.paintRequest(
+ 	) | rpl::on_next([=](QRect clip) {
+ 		auto p = QPainter(&_outer);
+-		p.setPen(Qt::NoPen);
+-		p.setBrush(st::windowFiltersButton.textBg);
+-		p.drawRect(clip);
++		Fabric::Fill(p, clip, st::windowFiltersButton.textBg->c, Fabric::glass.foldersAlpha);
+ 	}, _outer.lifetime());
+ 
+ 	_parent->heightValue(
+diff --git a/Telegram/lib_ui/ui/fabric_glass.h b/Telegram/lib_ui/ui/fabric_glass.h
+new file mode 100644
+index 0000000..500ece8
+--- /dev/null
++++ b/Telegram/lib_ui/ui/fabric_glass.h
+@@ -0,0 +1,63 @@
++#pragma once
++
++#include "ui/style/style_core_scale.h"
++#include "styles/palette.h"
++
++#include <QtGui/QGuiApplication>
++#include <QtGui/QPainter>
++
++namespace Fabric {
++
++[[nodiscard]] inline bool Enabled() {
++	static const auto result = qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE")
++		&& QGuiApplication::platformName() == QStringLiteral("wayland");
++	return result;
++}
++
++[[nodiscard]] inline bool Dark() {
++	return Enabled() && st::windowBg->c.lightness() < 128;
++}
++
++struct Glass {
++	QColor chat = QColor(99, 99, 102);
++	int chatAlpha = 41;
++	int dialogsAlpha = 190;
++	int foldersAlpha = 178;
++	int headerAlpha = 196;
++};
++
++// Only the local Fabric theme opts into theme.ini.
++inline Glass glass;
++
++[[nodiscard]] inline style::color FieldColor(style::color bg) {
++	return (Dark() && bg.get() == st::historyComposeAreaBg.get())
++		? st::filterInputInactiveBg
++		: bg;
++}
++
++inline void Fill(QPainter &p, QRect rect, QColor color, int alpha) {
++	if (Dark()) {
++		// Replace the backing pixels so repeated paints never accumulate opacity.
++		const auto mode = p.compositionMode();
++		p.setCompositionMode(QPainter::CompositionMode_Source);
++		color.setAlpha(alpha);
++		p.fillRect(rect, color);
++		p.setCompositionMode(mode);
++	} else {
++		p.fillRect(rect, color);
++	}
++}
++
++inline void Pill(QPainter &p, QRect rect, QColor color, int radius, int inset) {
++	const auto x = style::ConvertScale(6);
++	const auto y = style::ConvertScale(inset);
++	const auto r = style::ConvertScale(radius);
++	p.save();
++	p.setRenderHint(QPainter::Antialiasing);
++	p.setPen(Qt::NoPen);
++	p.setBrush(color);
++	p.drawRoundedRect(rect.adjusted(x, y, -x, -y), r, r);
++	p.restore();
++}
++
++} // namespace Fabric
+diff --git a/Telegram/lib_ui/ui/style/style_core_font.cpp b/Telegram/lib_ui/ui/style/style_core_font.cpp
+index 771e463..459bbb7 100644
+--- a/Telegram/lib_ui/ui/style/style_core_font.cpp
++++ b/Telegram/lib_ui/ui/style/style_core_font.cpp
+@@ -5,6 +5,7 @@
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
+ #include "ui/style/style_core_font.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "base/algorithm.h"
+ #include "base/debug_log.h"
+@@ -58,7 +59,10 @@ const QString &SystemFontTag() {
+ }
+ 
+ void SetCustomFont(const QString &font) {
+-	Custom = font;
++	const auto inter = u"Inter Variable"_q;
++	Custom = (font.isEmpty() && Fabric::Enabled() && QFontDatabase::hasFamily(inter))
++		? inter
++		: font;
+ }
+ 
+ namespace internal {
+diff --git a/Telegram/lib_ui/ui/widgets/fields/input_field.cpp b/Telegram/lib_ui/ui/widgets/fields/input_field.cpp
+index e41f8df..ff0fabc 100644
+--- a/Telegram/lib_ui/ui/widgets/fields/input_field.cpp
++++ b/Telegram/lib_ui/ui/widgets/fields/input_field.cpp
+@@ -5,6 +5,7 @@
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
+ #include "ui/widgets/fields/input_field.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "base/platform/base_platform_info.h"
+ #include "base/qt_signal_producer.h"
+@@ -2888,7 +2889,7 @@ void InputField::paintFlatSurrounding(
+ 		float64 errorDegree,
+ 		float64 focusedDegree) {
+ 	if (_st.textBg->c.alphaF() > 0.) {
+-		p.fillRect(clip, _st.textBg);
++		p.fillRect(clip, Fabric::FieldColor(_st.textBg));
+ 	}
+ 	if (_st.border) {
+ 		p.fillRect(0, height() - _st.border, width(), _st.border, _st.borderFg);
+diff --git a/Telegram/lib_ui/ui/widgets/side_bar_button.cpp b/Telegram/lib_ui/ui/widgets/side_bar_button.cpp
+index 31a4754..24e7ff0 100644
+--- a/Telegram/lib_ui/ui/widgets/side_bar_button.cpp
++++ b/Telegram/lib_ui/ui/widgets/side_bar_button.cpp
+@@ -5,6 +5,7 @@
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
+ #include "ui/widgets/side_bar_button.h"
++#include "ui/fabric_glass.h"
+ 
+ #include "ui/effects/ripple_animation.h"
+ #include "ui/painter.h"
+@@ -167,7 +168,14 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
+ 	const auto clip = e->rect();
+ 
+ 	const auto &bg = _active ? _st.textBgActive : _st.textBg;
+-	p.fillRect(clip, bg);
++	if (Fabric::Dark()) {
++		Fabric::Fill(p, clip, _st.textBg->c, Fabric::glass.foldersAlpha);
++		if (_active || isOver()) {
++			Fabric::Pill(p, rect(), QColor(255, 255, 255, _active ? 32 : 16), 15, 2);
++		}
++	} else {
++		p.fillRect(clip, bg);
++	}
+ 
+ 	RippleButton::paintRipple(p, 0, 0);
+ 
