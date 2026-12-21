@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><style>
+* {box-sizing:border-box}
+body {font:16px/1.45 'Inter Variable';margin:0;color:var(--text-normal);background:var(--bg-primary);display:flex}
+aside{background:var(--fb-sidebar);padding:16px;width:272px;height:100vh}
+main{flex:1}
+header{height:60px;background:var(--fb-header);font-weight:550;padding:18px 22px}
+aside header{padding:9px 12px;border-radius:10px;font-size:14px;height:auto;margin-bottom:20px}
+nav{padding:10px 12px;color:var(--text-muted)}
+nav.active{background:var(--fb-selected);border-radius:10px;color:var(--text-normal)}
+small,time{color:var(--text-subtle);font-size:13px;font-weight:400}
+time{padding-left:12px}
+h4{font-size:14px;margin:32px 12px 12px}
+article{margin:27px 26px 0 84px;position:relative}
+article:before{content:attr(data-avatar);position:absolute;left:-58px;background:var(--bg-elevated);border-radius:50%;width:40px;text-align:center;line-height:40px}
+p{margin:5px 0}
+b{font-weight:600}
+pre{background:var(--background-code);padding:14px 16px;font:14px/1.6 "JetBrainsMono Nerd Font";border-radius:9px}
+em{color:var(--mention-foreground);background:var(--mention-background);font-style:normal;padding:1px 3px;border-radius:4px}
+a{color:var(--fb-link)}
+footer{position:absolute;left:290px;bottom:15px;right:18px;background:var(--channeltextarea-background);padding:16px 21px;color:var(--text-subtle);border-radius:12px}
+</style>
+<aside><header>Найти или начать беседу</header><nav>Друзья</nav><nav>Библиотека</nav><nav>Запросы общения</nav><h4>Личные сообщения</h4>
+<nav>Маша Орлова</nav><nav class="active">Команда Atlas</nav><nav>Никита <br><small>На встрече до 15:00</small></nav><nav>Оля</nav><nav>Технический чат</nav><nav>Миша</nav><nav>Лена Морозова</nav><nav>Дизайн интерфейсов</nav><nav>Фотоклуб</nav><nav>Стас</nav></aside>
+<main><header>Команда Atlas</header>
+<article data-avatar="М"><b>Маша</b><time>Сегодня, 12:05</time><p>Доброе утро! Собрала фотографии для новой галереи. Оригиналы оставила в общей папке, а превью уже на сайте.</p></article>
+<article data-avatar="Н"><b>Никита</b><time>Сегодня, 12:08</time><p>С телефона всё открывается, но на второй странице есть небольшая задержка.</p><p><em>@Оля</em> посмотри, пожалуйста, что в логах.</p></article>
+<article data-avatar="О"><b>Оля</b><time>Сегодня, 12:15</time><p>Вижу несколько медленных запросов. Вот последний замер.</p>
+<pre>GET /users           164 ms
+GET /photos          481 ms
+GET /search          310 ms</pre><p>Сводка за утро в <a>журнале запросов</a>.</p></article>
+<article data-avatar="М"><b>Маша</b><time>Сегодня, 12:22</time><p>Для главной я отобрала шесть снимков. Два вертикальных кадра лучше оставить для мобильной версии.</p></article>
+<article data-avatar="Н"><b>Никита</b><time>Сегодня, 12:27</time><p>Согласен. Предлагаю обсудить на созвоне в 15:30. Ссылку пришлю за десять минут до начала.</p></article>
+<article data-avatar="О"><b>Оля</b><time>Сегодня, 12:31</time><p>Обновила кеш. Сейчас фотографии загружаются быстрее.</p></article>
+<footer>Написать в «Команда Atlas»</footer></main>

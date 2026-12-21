@@ -113,6 +113,10 @@ python -m venv ~/.config/fabric/.venv
 
 - `toggle-launcher`, `toggle-dayline`, `toggle-messages`, `toggle-voice`, `toggle-notifications`, `toggle-music`, `toggle-control`, `show-volume-osd`.
 
+### Смешанная палитра Graphite
+
+[Локальные профили и сравнение](themes/graphite/README.md) позволяют отдельно подобрать плотность фона для кода, переписки и панели. В профиле M непрозрачность Foot составляет 72%, верхней панели Fabric 48%, всплывающих окон 69%.
+
 ### Тема Discord
 
 Для **Discord Phoenix с Sunbird** установите [Fabric Graphite](themes/discord/phoenix/fabric.theme.css) в каталог тем и выберите её в Sunbird. Из корня проекта в Linux выполните

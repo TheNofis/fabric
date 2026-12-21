@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>Graphite • Сравнение</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{background:#1d1c22;color:#e0e0e8;margin:0;font:14px/1.45 'Inter Variable',sans-serif;color-scheme:dark;--blue:#b7d6fa}
+button,select{font:inherit;background:transparent;color:inherit;padding:7px 12px;border:0;border-radius:8px;cursor:pointer}
+select,button:hover{background:#373640}button[aria-pressed=true]{background:var(--blue);color:#202028;font-weight:600}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav,section{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+nav{padding:10px 20px;justify-content:space-between;background:#25242b}
+strong{font-weight:600;margin-right:10px}
+main{position:relative;overflow:auto;flex:1}
+body{height:100dvh;display:flex;flex-direction:column}
+img{display:block;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+.native img{width:1920px;height:1080px;cursor:zoom-out}
+footer{padding:9px 24px;color:#c5c6cf;display:flex;justify-content:space-between;gap:10px}
+dialog{background:#292830;color:inherit;border:1px solid #494851;border-radius:18px;padding:24px;width:min(470px,95vw)}
+dialog::backdrop{background:#0b0a10a6}label{display:grid;grid-template-columns:1fr 146px 23px;gap:8px;margin:18px 0}
+input{accent-color:var(--blue)}h2{font-size:19px;margin:0}output{text-align:right;font-variant-numeric:tabular-nums}
+#apply{background:var(--blue);color:#1d1c22}option{background:#292830}::selection{background:var(--blue);color:#1d1c22}
+@media(max-width:1030px){nav{padding:7px}button{padding:6px}footer{font-size:12px;padding:8px}#help{display:none}}
+</style>
+<nav>
+<section id="choices"><strong>Graphite</strong></section>
+<section id="scenes"></section>
+<section><select id="all" aria-label="Все варианты"><option value="">Слепой тест</option></select>
+<button id="zoom">1:1</button><button id="rate">Оценить</button><button id="rank">Итоги</button></section>
+</nav>
+<main><img alt="Снимок тестового рабочего стола"></main>
+<footer><span id="task"></span><span id="help">1–3 вариант · 4 микс · 0 исходный · ← → сцена · F полный экран</span></footer>
+<dialog><h2></h2><p>Оцени каждое свойство от 1 до 10. Чем выше, тем лучше. Оценки хранятся в этом браузере.</p>
+<select id="period" aria-label="Освещение"><option>День</option><option>Вечер</option><option>Ночь</option></select>
+<form><div id="scores"></div><section><button id="apply">Сохранить</button><button type="button" id="cancel">Закрыть</button></section></form>
+<p id="result"></p></dialog>
+<dialog id="totals"><h2>Сравнение финалистов</h2><p id="standing"></p><p>Замеры дают до 70 баллов. Средняя оценка пяти свойств даёт ещё до 30. Для сравнения учитываются только условия, в которых оценены все четыре варианта.</p><p>При разнице менее трёх баллов приоритет у более комфортного варианта. Проверь двух лидеров по 20–30 минут днём и вечером.</p><button id="close">Закрыть</button></dialog>
+<script>
+const ids=['O',...ORDER,'M'], names=['Исходный','1','2','3','Микс'], files=['code','chats','panel','btop'], labels=['Код','Чаты','Панель','btop']
+const tasks=['Найди порог задержки в коде и запрос, который его превысил.','Найди время созвона и прочти последние сообщения.','Сравни подписи под переключателями и найди уровень звука.','Найди частоту процессора и расход памяти.']
+const by=id=>document.getElementById(id), pic=document.querySelector('img'), modal=document.querySelector('dialog'), view=document.querySelector('main')
+let index=4, scene=0, override=''
+function buttons(place,items,choose){return items.map((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>choose(i);by(place).append(b);return b})}
+function select(i){index=i;override=by('all').value='';show()}
+const nums=buttons('choices',names,select),tabs=buttons('scenes',labels,i=>{scene=i;show()})
+for(const [id,title] of Object.entries(TITLES))by('all').add(new Option(title,id))
+by('all').onchange=e=>{override=e.target.value;show()}
+function show(){
+ nums.forEach((b,i)=>b.setAttribute('aria-pressed',!override&&index===i))
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',scene===i))
+ by('task').textContent=tasks[scene]
+ pic.src='gallery/'+(override||ids[index])+'/'+files[scene]+'.png'
+}
+pic.onclick=by('zoom').onclick=()=>{by('zoom').textContent=view.classList.toggle('native')?'Вписать':'1:1'}
+document.onkeydown=e=>{
+ if(modal.open||by('totals').open||e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey)return
+ if(/^[0-4]$/.test(e.key))select(+e.key)
+ if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();scene=(scene+(e.key==='ArrowRight'?1:3))%4;show()}
+ if(e.code==='KeyF')document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()
+}
+const saveKey=()=> 'Graphite-v1-'+(override||ids[index])+'-'+by('period').value
+function load(){
+ const values=JSON.parse(localStorage.getItem(saveKey())||'null')
+ by('result').textContent=values?'Сохранено · '+values.join(' / '):''
+ by('scores').replaceChildren()
+ ;['Комфорт глаз','Чтение','Поиск информации','Эффект стекла','Общее впечатление'].forEach((t,i)=>{
+ const l=document.createElement('label'),s=document.createElement('input'),o=document.createElement('output')
+ s.type='range';s.min=1;s.max=10;s.value=values?.[i]??5;s.oninput=()=>o.value=s.value;s.oninput();l.append(t,s,o);by('scores').append(l)
+ })
+}
+by('period').onchange=load
+by('rate').onclick=()=>{document.querySelector('h2').textContent=override?by('all').selectedOptions[0].text:index===4?'Микс':index?'Вариант '+index:names[0];load();modal.showModal()}
+by('cancel').onclick=()=>modal.close()
+document.querySelector('form').onsubmit=e=>{e.preventDefault();localStorage.setItem(saveKey(),JSON.stringify([...document.querySelectorAll('input')].map(s=>+s.value)));modal.close()}
+by('close').onclick=()=>by('totals').close()
+by('rank').onclick=()=>{
+ const objective=POINTS
+ const keys=ids.slice(1)
+ const read=(id,env)=>JSON.parse(localStorage.getItem('Graphite-v1-'+id+'-'+env)||'null')
+ const periods=[...by('period').options].map(v=>v.value).filter(env=>keys.every(id=>read(id,env)))
+ const root=by('standing')
+ root.textContent=periods.length?periods.join(' · '):'Пока есть только замеры. Оцени четыре варианта при одном освещении.'
+ keys.forEach((id,i)=>{
+  const votes=periods.flatMap(env=>read(id,env))
+  const bonus=votes.reduce((a,b)=>a+b,0)*3/votes.length
+  const p=document.createElement('p')
+  p.textContent=(id==='M'?'Микс':'Вариант '+(i+1))+' · '+objective[id]+(votes.length?' + '+bonus.toFixed(1)+' = '+(objective[id]+bonus).toFixed(1)+' из 100':' из 70')
+  root.appendChild(p)
+ })
+ by('totals').showModal()
+}
+show()
+</script></html>

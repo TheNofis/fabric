@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Switch measured profiles without overwriting later edits."""
+
+import argparse
+import fcntl
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from subprocess import check_output, run
+
+from profiles import AYU, BASE, BTOP, CSS, DIS, FOOT, LOOK, NVIM, RULES, SUN, L, finals
+
+files = [FOOT, NVIM, BTOP, AYU, DIS, SUN, CSS, LOOK, RULES]
+
+
+def snapshot(key):
+    return BASE if key == "O" else L / "profiles" / key
+
+
+def validate(root):
+    run(["foot", "-C", "-c", root / FOOT], check=True)
+    for f in [LOOK, RULES, NVIM]:
+        run(["luac", "-p", root / f], check=True)
+    run(
+        [
+            "nvim",
+            "--headless",
+            "-u",
+            "NONE",
+            "-i",
+            "NONE",
+            "-n",
+            "-c",
+            "luafile " + str(root / NVIM),
+            "-c",
+            "qa!",
+        ],
+        check=True,
+        timeout=8,
+    )
+    assert (root / DIS).read_bytes() == (root / SUN).read_bytes()
+    if root != BASE:
+        assert json.loads((root / "palette.json").read_text())["id"] == root.name
+        assert "msgOutBg=" in (root / AYU).read_text()
+
+
+def atomic(f, data):
+    with tempfile.NamedTemporaryFile(dir=f.parent, delete=False) as t:
+        t.write(data)
+        os.fchmod(t.fileno(), f.stat().st_mode & 0o777)
+    os.replace(t.name, f)
+
+
+def deploy(root, old, new):
+    before = snapshot(old)
+    after = snapshot(new)
+    validate(after)
+    changes = {}
+    for rel in files:
+        dest = root / rel
+        if dest.is_symlink():
+            raise RuntimeError("Символическая ссылка " + rel)
+        prev = (before / rel).read_bytes()
+        target = (after / rel).read_bytes()
+        current = dest.read_bytes()
+        if target == prev or target == current:
+            continue
+        if current != prev:
+            # Merge only independent changes. Never write conflicts to the live profile.
+            merged = run(["git", "merge-file", "-p", dest, before / rel, after / rel], capture_output=True)
+            if merged.returncode:
+                raise RuntimeError("Конфликт с ручными правками в " + rel)
+            target = merged.stdout
+        changes[dest] = (current, target)
+    if not changes:
+        return
+    backup = Path(
+        tempfile.mkdtemp(
+            prefix=old + "-" + new + "-", dir=L / "switches" if root == Path.home() else root.parent
+        )
+    )
+    done = []
+    try:
+        for dest, (current, target) in changes.items():
+            save = backup / dest.relative_to(root)
+            save.parent.mkdir(parents=True, exist_ok=True)
+            save.write_bytes(current)
+            if dest.read_bytes() != current:
+                raise RuntimeError("Файл изменился " + str(dest))
+            atomic(dest, target)
+            done.append(dest)
+        validate_live(root)
+    except BaseException:
+        for dest in reversed(done):
+            atomic(dest, changes[dest][0])
+        raise
+
+
+def validate_live(root):
+    run(["foot", "-C", "-c", root / FOOT], check=True)
+    for rel in [LOOK, RULES, NVIM]:
+        run(["luac", "-p", root / rel], check=True)
+    if root == Path.home() and os.getenv("HYPRLAND_INSTANCE_SIGNATURE"):
+        run(["hyprctl", "reload"], check=True)
+        errors = check_output(["hyprctl", "configerrors"], text=True).strip()
+        if errors:
+            raise RuntimeError(errors)
+
+
+def refresh(ayu):
+    if not os.getenv("HYPRLAND_INSTANCE_SIGNATURE"):
+        return
+
+    def launch(cmd):
+        run(["hyprctl", "dispatch", f"hl.dsp.exec_cmd('{cmd}')"], check=True)
+
+    launch(Path.home() / ".config/fabric/launch.sh")
+    if not ayu:
+        print("Для AyuGram нужен полный выход через трей и повторный запуск.")
+        return
+    local = Path.home() / ".local/opt/ayugram-fabric"
+    pids = [p for p in Path("/proc").glob("[0-9]*/exe") if p.resolve() == local / "AyuGram"]
+    if not pids:
+        return
+    if (
+        len(pids) != 1
+        or check_output(["pacman", "-Q", "ayugram-desktop-bin"], text=True).strip()
+        != "ayugram-desktop-bin 7.2.9-1"
+    ):
+        print("Пропустил перезапуск AyuGram. Проверь версию и число экземпляров.")
+        return
+    nodes = json.loads(check_output(["pw-dump"], timeout=5))
+    for node in nodes:
+        props = (node.get("info") or {}).get("props", {})
+        if props.get("application.process.binary") == "AyuGram" and props.get("media.class"):
+            print("Активен медиапоток AyuGram. Перезапусти клиент после завершения.")
+            return
+    launcher = local / "launch-ayugram"
+    ws = json.loads(check_output(["hyprctl", "activeworkspace", "-j"]))["id"]
+    run([launcher, "-quit"], timeout=8, check=True)
+    for _ in range(80):
+        if not pids[0].exists():
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("AyuGram продолжает работу")
+    launch(launcher)
+    for _ in range(60):
+        if any(
+            c["class"] == "com.ayugram.desktop"
+            for c in json.loads(check_output(["hyprctl", "clients", "-j"]))
+        ):
+            break
+        time.sleep(0.12)
+    if ws > 0 and ws != 3 and json.loads(check_output(["hyprctl", "activeworkspace", "-j"]))["id"] == 3:
+        run(["hyprctl", "dispatch", f"hl.dsp.focus({{ workspace = {ws} }})"], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("profile", choices=["1", "2", "3", "4", *finals, "restore", "status", "test", "gallery"])
+    parser.add_argument("--restart-ayu", action="store_true")
+    args = parser.parse_args()
+    lock = (L / "lock").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    (L / "switches").mkdir(exist_ok=True, mode=0o700)
+    state = L / "active"
+    current = state.read_text().strip() if state.exists() else "O"
+    if current not in ("O", *finals):
+        raise ValueError(current)
+    order = json.loads((L / "order.json").read_text())
+    if args.profile == "status":
+        print(current)
+        return
+    if args.profile == "gallery":
+        os.execlp(
+            "chromium",
+            "chromium",
+            "--user-data-dir=" + str(L / "browser"),
+            "--no-first-run",
+            "--disable-sync",
+            "--disable-background-networking",
+            "--app=" + (L / "index.html").as_uri(),
+        )
+    if args.profile == "test":
+        with tempfile.TemporaryDirectory() as tmp:
+            test = Path(tmp) / "home"
+            shutil.copytree(BASE, test)
+            prev = "O"
+            for key in [*order, "M", "O"]:
+                deploy(test, prev, key)
+                for f in files:
+                    assert (test / f).read_bytes() == (snapshot(key) / f).read_bytes(), f
+                prev = key
+            with (test / FOOT).open("a") as f:
+                f.write("\n# independent\n")
+            deploy(test, "O", order[0])
+            deploy(test, order[0], "O")
+            assert (test / FOOT).read_text().endswith("# independent\n")
+            (test / FOOT).write_text((test / FOOT).read_text().replace("alpha=0.16", "alpha=0.33"))
+            try:
+                deploy(test, "O", order[0])
+            except RuntimeError as err:
+                assert FOOT in str(err)
+            else:
+                raise AssertionError("missing conflict")
+        print("Round trip and conflict protection OK")
+        return
+    key = (
+        "O"
+        if args.profile == "restore"
+        else [*order, "M"][int(args.profile) - 1]
+        if args.profile.isdigit()
+        else args.profile
+    )
+    if key not in ("O", *finals):
+        raise ValueError(key)
+    deploy(Path.home(), current, key)
+    if not state.exists():
+        state.touch()
+    atomic(state, (key + "\n").encode())
+    print("Профиль", key)
+    refresh(args.restart_ayu)
+
+
+if __name__ == "__main__":
+    main()
