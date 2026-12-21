@@ -109,6 +109,20 @@ python -m venv ~/.config/fabric/.venv
 
 - `toggle-launcher`, `toggle-dayline`, `toggle-messages`, `toggle-voice`, `toggle-notifications`, `toggle-music`, `toggle-control`, `show-volume-osd`.
 
+### Тема Discord
+
+Для **Discord Phoenix с Sunbird** установите [Fabric Graphite](themes/discord/phoenix/fabric.theme.css) в каталог тем и выберите её в Sunbird. Из корня проекта в Linux выполните
+
+```sh
+install -Dm644 themes/discord/phoenix/fabric.theme.css ~/.local/share/discord-phoenix/sunbird/themes/fabric.theme.css
+```
+
+Для обновления повторите команду. Sunbird подхватывает изменения активной темы без перезапуска. Внешние симлинки он не читает.
+
+В `~/.config/hypr/conf/rules.lua` для `com.discord.libdiscord` включено размытие. В смешанном профиле непрозрачность окна составляет 87% в фокусе и в фоне, 100% в полноэкранном режиме. Phoenix смешивает с обоями всё окно, включая подписи и аватары. Поэтому в теме светлые подписи и отдельный графитовый фон для списка чатов.
+
+Для **Vesktop с Vencord** используйте [версию с горизонтальным списком серверов](themes/discord/fabric.theme.css). Включите прозрачность окна в Vencord. Эта версия задаёт прозрачность фона в CSS.
+
 ### Mock-режим для снимков
 
 В отдельном worktree или на стенде без реальных источников данных:

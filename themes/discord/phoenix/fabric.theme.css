@@ -1,0 +1,217 @@
+/**
+ * @name Fabric Graphite
+ * @author TheNofis
+ * @version 3.1.0
+ * @description Fabric for Discord Phoenix and Sunbird. Inter, frosted graphite and pastel accents.
+ * @mode dark
+ * @source https://github.com/TheNofis/fabric
+ */
+
+@font-face { font-family: "gg sans"; src: local("Inter Variable"); }
+@font-face { font-family: "gg sans mono"; src: local("JetBrainsMono Nerd Font"); }
+
+:root {
+    /* Hyprland blends the whole Phoenix window at 87%, including text. */
+    --bg-primary: #31323D;
+    --bg-secondary: var(--bg-primary);
+    --bg-tertiary: var(--bg-primary);
+    --bg-elevated: #383B49;
+
+    /* Compensate for the compositor blending labels and buttons with the wallpaper too. */
+    --text-normal: #ECECF4;
+    --text-muted: #D1D1DF;
+    --text-subtle: #CBCDDC;
+    --ui-border-color: rgb(255 255 255 / 8%);
+    --accent-color: #004C99;
+    --radius-scale: 1.25;
+
+    --fb-sidebar: #252732;
+    --fb-header: #353745;
+    --fb-card: rgb(255 255 255 / 6%);
+    --fb-hover: rgb(255 255 255 / 10%);
+    --fb-selected: rgb(167 204 250 / 13%);
+    --fb-pressed: rgb(0 0 0 / 25%);
+    --fb-track: rgb(255 255 255 / 20%);
+    --fb-accent: #0A84FF;
+    --fb-hover-fill: #004E9D;
+    --fb-pressed-fill: #004487;
+    --fb-focus: #82C4FF;
+    --fb-link: #B4D3FF;
+    --fb-critical: #F4B1AD;
+    --fb-danger: #990911;
+    --fb-warning: #FF9F0A;
+    --fb-green: #30D158;
+    --fb-info: #64D2FF;
+
+    /* Frame, navigation, conversation and floating surfaces */
+    --app-frame-background: var(--bg-tertiary);
+    --app-frame-border: transparent;
+    --channel-background-default: var(--bg-secondary);
+    --panel-bg: var(--bg-elevated);
+    --tab-bar-background: var(--bg-primary);
+    --chat-background: var(--bg-primary);
+    --chat-banner-bg: var(--fb-header);
+    --chat-border: var(--ui-border-color);
+    --modal-background: var(--fb-header);
+    --modal-footer-background: var(--fb-header);
+    --background-scrim: rgb(0 0 0 / 58%);
+    --background-accent: var(--fb-hover);
+    --background-code: var(--fb-card);
+    --card-background-default: var(--fb-card);
+    --embed-background: var(--fb-card);
+    --card-secondary-bg: var(--fb-card);
+    --card-border-default: transparent;
+    --guild-folder-background: var(--fb-card);
+    --background-mod-muted: rgb(255 255 255 / 4%);
+    --background-mod-subtle: var(--fb-card);
+    --background-mod-normal: var(--fb-hover);
+    --background-mod-strong: var(--fb-selected);
+    --border-muted: var(--fb-card);
+    --border-normal: var(--fb-hover);
+    --border-strong: var(--fb-track);
+    --border-focus: var(--fb-focus);
+
+    --text-brand: var(--fb-link);
+    --text-link: var(--fb-link);
+    --text-code-link: var(--fb-link);
+    --chat-text-muted: var(--text-muted);
+    --icon-default: var(--text-muted);
+    --icon-subtle: var(--text-subtle);
+    --icon-brand: var(--fb-link);
+    --icon-link: var(--fb-link);
+    --channel-icon: var(--text-muted);
+    --interactive-icon-default: var(--text-muted);
+    --interactive-text-default: var(--text-muted);
+    --interactive-text-hover: var(--text-normal);
+    --interactive-background-default: var(--fb-card);
+    --interactive-background-hover: var(--fb-hover);
+    --interactive-background-selected: var(--fb-selected);
+    --interactive-background-active: var(--fb-pressed);
+    --interactive-accent-background-selected: var(--accent-color);
+    --interactive-accent-background-hover: var(--fb-hover-fill);
+    --interactive-accent-background-active: var(--fb-pressed-fill);
+
+    /* Inputs, actions and keyboard focus */
+    --input-background-default: var(--fb-card);
+    --input-border-hover: var(--fb-track);
+    --input-border-active: var(--fb-focus);
+    --input-border-error-default: var(--fb-critical);
+    --input-placeholder-text-default: var(--text-subtle);
+    --input-text-default: var(--text-normal);
+    --input-icon-default: var(--text-muted);
+    --channeltextarea-background: #383B49;
+    --channel-text-area-placeholder: var(--text-subtle);
+    --chat-input-background: var(--fb-card);
+    --chat-input-icon-default-tint: var(--text-muted);
+    --chat-input-send-button-active-background: var(--accent-color);
+    --control-brand-foreground: var(--fb-link);
+    --control-brand-foreground-new: var(--fb-link);
+    --control-primary-background-hover: var(--fb-hover-fill);
+    --control-primary-background-active: var(--fb-pressed-fill);
+    --control-primary-text-default: white;
+    --control-primary-border-default: transparent;
+    --control-primary-border-hover: transparent;
+    --control-primary-border-active: transparent;
+    --control-secondary-background-default: var(--fb-hover);
+    --control-secondary-background-hover: rgb(255 255 255 / 16%);
+    --control-secondary-background-active: var(--fb-pressed);
+    --control-secondary-border-default: transparent;
+    --control-secondary-border-hover: transparent;
+    --control-secondary-border-active: transparent;
+    --control-icon-only-background-hover: var(--fb-hover);
+    --control-icon-only-background-active: var(--fb-pressed);
+    --control-critical-primary-background-default: var(--fb-danger);
+    --control-critical-primary-background-hover: #980810;
+    --control-critical-primary-background-active: #83060E;
+    --control-critical-secondary-text-default: var(--fb-critical);
+    --control-critical-secondary-text-hover: var(--fb-critical);
+    --control-critical-secondary-text-active: var(--fb-critical);
+    --control-connected-background-default: #126633;
+    --control-connected-background-hover: #0E572A;
+    --control-connected-background-active: #0A4922;
+    --switch-background-default: var(--fb-track);
+    --switch-background-hover: rgb(255 255 255 / 26%);
+    --switch-background-active: var(--fb-pressed-fill);
+    --switch-background-selected-default: var(--accent-color);
+    --switch-background-selected-hover: var(--fb-hover-fill);
+    --switch-thumb-icon-active: var(--accent-color);
+    --checkbox-background-selected-default: var(--accent-color);
+    --checkbox-background-selected-hover: var(--fb-hover-fill);
+    --radio-background-selected-default: var(--accent-color);
+    --radio-background-selected-hover: var(--fb-hover-fill);
+    --slider-track-background: var(--fb-track);
+    --slider-indicator-background: var(--fb-accent);
+    --progressbar-track-background: var(--fb-track);
+    --progressbar-indicator-background: var(--fb-accent);
+    --tabs-indicator-default: var(--fb-accent);
+
+    /* Messages, mentions and reactions */
+    --message-background-hover: rgb(255 255 255 / 4%);
+    --message-mentioned-background-default: rgb(255 159 10 / 8%);
+    --message-mentioned-background-hover: rgb(255 159 10 / 12%);
+    --message-highlight-background-default: rgb(10 132 255 / 10%);
+    --message-highlight-background-hover: rgb(10 132 255 / 14%);
+    --mention-background: rgb(10 132 255 / 18%);
+    --mention-foreground: #CBDAFF;
+    --reaction-background-default: var(--fb-card);
+    --reaction-background-hover: var(--fb-hover);
+    --reaction-background-active: var(--fb-pressed);
+    --reaction-border-default: transparent;
+    --reaction-border-hover: var(--fb-track);
+    --reaction-background-reacted-default: rgb(10 132 255 / 16%);
+    --reaction-background-reacted-hover: rgb(10 132 255 / 22%);
+    --reaction-border-reacted-default: var(--fb-accent);
+    --reaction-text-reacted-default: var(--mention-foreground);
+
+    /* Status and notification fills have white labels */
+    --badge-primary-background: var(--accent-color);
+    --badge-primary-border: transparent;
+    --badge-notification-background: var(--fb-danger);
+    --badge-critical-background: var(--fb-danger);
+    --background-feedback-notification: var(--fb-danger);
+    --icon-feedback-notification: #FF453A;
+    --icon-feedback-critical: var(--fb-critical);
+    --icon-feedback-warning: var(--fb-warning);
+    --icon-feedback-info: var(--fb-info);
+    --icon-feedback-positive: var(--fb-green);
+    --text-feedback-critical: var(--fb-critical);
+    --text-feedback-warning: #FFE6C5;
+    --text-feedback-info: #B5DFDB;
+    --text-feedback-positive: #BFDDBF;
+    --status-danger: var(--fb-critical);
+    --status-positive: var(--fb-green);
+    --status-positive-background: var(--control-connected-background-default);
+    --badge-success-background: var(--control-connected-background-default);
+    --status-warning: var(--fb-warning);
+    --status-online: var(--fb-green);
+    --status-speaking: var(--fb-green);
+    --icon-status-online: var(--fb-green);
+    --icon-status-idle: var(--fb-warning);
+    --icon-status-dnd: #FF453A;
+    --icon-status-offline: var(--text-subtle);
+    --icon-voice-connected: var(--fb-green);
+    --icon-voice-speaking: var(--fb-green);
+    --icon-voice-muted: var(--fb-critical);
+    --text-voice-connected: var(--text-feedback-positive);
+    --text-voice-speaking: var(--text-feedback-positive);
+    --text-voice-disconnected: var(--fb-critical);
+
+    --scrollbar-thin-thumb: var(--fb-track);
+    --scrollbar-auto-thumb: var(--fb-track);
+    --scrollbar-auto-scrollbar-color-thumb: var(--fb-track);
+    --scrollbar-auto-scrollbar-color-track: transparent;
+}
+
+/* Use a solid sidebar in settings to mask the conversation. */
+#sidebar-nav {
+    background: var(--fb-sidebar);
+    border-width: 0;
+}
+#us-sidebar, #settings-sidebar-nav { background: var(--fb-sidebar); }
+#title-bar-strip { background: var(--bg-primary); }
+#friends-tabs, #friends-header-children { gap: 4px; }
+#user-panels { background: var(--bg-elevated); border-radius: 14px; border-width: 0; }
+#dm-item, #dm-top-item, #dm-friends-row { border-radius: 10px; }
+
+/* shortcut: the field has no ID, recheck this path when Phoenix changes the composer. */
+#composer-area > div > div > div { background: var(--fb-card); border-radius: 10px; }
