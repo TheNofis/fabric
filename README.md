@@ -98,6 +98,10 @@ Dayline хранит заметки локально, поддерживает �
 Системные пакеты: `python` 3.14, `gtk3`, `gtk-layer-shell`, `python-gobject`, `pipewire` (`wpctl`, `pactl`), `lm_sensors`,
 `jq`, `copyq`, `st`, `chromium`, `wl-clipboard`, `wtype`, `hyprlock`, `hyprsunset`, шрифты Inter и JetBrainsMono Nerd Font.
 
+Для эффекта стекла включите размытие Hyprland для слоёв `fabric-.*`. Порог `ignore_alpha` должен
+быть ниже непрозрачности самого лёгкого слоя стекла. На снимках использован порог 0,1. Исключите из размытия
+слои `fabric-desktop-clock.*` и `fabric-backdrop.*`. Обои из примера устанавливаются отдельно.
+
 ```sh
 python -m venv ~/.config/fabric/.venv
 ~/.config/fabric/.venv/bin/pip install -r ~/.config/fabric/requirements.txt
