@@ -37,7 +37,7 @@ def icon_button(glyph: str, on_clicked: Callable[..., Any] | None, *classes: str
 
 def nav_button(glyph: str, on_clicked: Callable[..., Any], focusable: bool = True) -> Button:
     """Month arrow."""
-    title = "Previous month" if glyph == "\uf053" else "Next month"
+    title = "Previous month" if glyph == "󰅁" else "Next month"
     return icon_button(glyph, on_clicked, "ui-nav", "ui-nav-arrow", tooltip=title, focusable=focusable)
 
 

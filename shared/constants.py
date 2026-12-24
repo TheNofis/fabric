@@ -13,7 +13,7 @@ def gaps_out(fallback: tuple[int, ...] = (20, 30, 30, 30)) -> tuple[int, ...]:
     return values if len(values) == 4 else fallback
 
 
-BAR_HEIGHT = 40  # the bar's exclusive zone: windows start below it
+BAR_HEIGHT = 48  # 8px above the 40px islands, reserved above tiled windows
 POPUP_INSET = 10  # popups sit this far inside the tiled-window area instead of on its edge
 GAP_TOP, GAP_SIDE = gaps_out()[:2]
 CONTENT_GAP = GAP_SIDE + POPUP_INSET  # from the output's side (and bottom) edge to a popup

@@ -72,7 +72,7 @@ scripts/                                 PipeWire, nmcli, GPU, hotspot, uxplay, 
 action.sh                                вызов D-Bus экшенов шелла для хоткеев Hyprland
 style.css                                порядок @import = каскад: styles/{tokens,ui,base}.css, modules/*/style.css, styles/buttons.css
 DESIGN.md, styles/tokens.css             токены визуальной системы
-themes/                                  темы приложений в палитре шелла: discord/ (Vesktop), telegram/
+themes/                                  темы приложений в палитре шелла: discord/ (Phoenix, Vesktop), telegram/
 sites.toml                               сайты и SSH-хосты для лаунчера
 ```
 
@@ -232,7 +232,8 @@ styles/
   ui.css                        UI-кит: классы .ui-*
   base.css, buttons.css         рамка шелла и общие кнопки (стили модулей — в их папках)
 themes/                         не GTK: приложения в палитре styles/tokens.css, цвета переписаны вручную
-  discord/fabric.theme.css      тема Vencord; ~/.config/vesktop/themes/graphite.theme.css — симлинк на неё
+  discord/phoenix/fabric.theme.css  Discord Phoenix (Sunbird), цвета Mana и стили элементов GPUI
+  discord/fabric.theme.css          Vesktop (Vencord), стили для Chromium
   telegram/                     colors.tdesktop-theme + background.png; build.sh пакует fabric.tdesktop-theme
 tests/
   test_state.py, test_scripts.py
@@ -307,9 +308,11 @@ watcher/timer, отсутствие блокирующего subprocess в GTK l
 анимации, stroke widths и z-layers остаются в design tokens. Команды ОС — в
 сервисах/скриптах.
 
-Фон один — `@surface` в `styles/tokens.css` (`alpha(@glass, 0.16)` поверх blur/vibrancy Hyprland)
-для бара, всех панелей, попапов, лаунчера, OSD, уведомлений, тултипов и `st`. `bg_critical` —
-единственное намеренное отличие: оно обозначает состояние critical, а не отдельную тему.
+Бар и окна используют общий фон `@surface` из `styles/tokens.css` (`alpha(@glass, 0.16)` поверх
+размытия Hyprland). В `BarPanel` фон и скругления принадлежат неподвижному контейнеру `.popup`
+вокруг `PopupScroll`. В центре управления он покрывает и промежутки между плитками. Плитки
+добавляют только заливку `@card`. Цвет `@bg_critical` выделяет срочные уведомления.
+Скрипт `launch.sh` также передаёт цвет и прозрачность стекла терминалу `st` через Xresources.
 
 ```toml
 [shell]

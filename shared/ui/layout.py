@@ -5,16 +5,16 @@ from __future__ import annotations
 from fabric.widgets.box import Box
 from gi.repository import Gtk
 
-from shared.widgets import text
+from shared.widgets import line, text
 
 
 def panel(*children: Gtk.Widget) -> Box:
-    return Box(orientation="v", spacing=20, style_classes=("popup", "ui-panel"), children=children)
+    return Box(orientation="v", spacing=20, style_classes=("ui-panel",), children=children)
 
 
 def page_kwargs() -> dict:
     """A panel's layout without its glass: a page hosted inside another panel (the control center)."""
-    return {"orientation": "v", "spacing": 20, "style_classes": ("ui-panel",)}
+    return {"orientation": "v", "spacing": 16, "style_classes": ("ui-panel",)}
 
 
 def header(title: str, end: Gtk.Widget | None = None) -> Box:
@@ -30,7 +30,7 @@ def section(kicker: str, detail: Gtk.Widget, value: Gtk.Label, meta: list[Gtk.Wi
         spacing=6,
         children=[
             header(kicker, detail),
-            Box(children=[value, Box(h_expand=True), Box(spacing=12, valign="end", style_classes=("ui-stat-meta",), children=meta)]),
+            Box(children=[value, Box(h_expand=True), Box(spacing=12, v_align="end", style_classes=("ui-stat-meta",), children=meta)]),
             *rows,
         ],
     )
@@ -42,7 +42,7 @@ def detail_row(label: str, value: Gtk.Label, bar: Gtk.Widget | None = None) -> B
         orientation="v",
         spacing=5,
         style_classes=("ui-stat-row",),
-        children=[Box(children=[text(label, "ui-stat-label"), Box(h_expand=True), value]), *((bar,) if bar else ())],
+        children=[Box(spacing=8, children=[line(label, "ui-stat-label"), value]), *((bar,) if bar else ())],
     )
 
 

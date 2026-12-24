@@ -9,8 +9,6 @@
 @define-color hint alpha(#E1E2EA, 0.88);  /* placeholders & secondary hints */
 @define-color icon alpha(#E1E2EA, 0.90);
 @define-color border alpha(white, 0.10);  /* dividers inside a surface */
-@define-color edge alpha(white, 0.12);  /* 1px outline of every surface */
-@define-color highlight alpha(white, 0.07);  /* inset top line: light falls from above */
 @define-color accent #0A84FF;
 @define-color accent_text #AED0FF;  /* lifted accent for small text/links on dark glass */
 @define-color accent_fill #0071E3;  /* fills under white text: 4.7:1 */

@@ -12,6 +12,7 @@ from gi.repository import GdkPixbuf, GLib, Gtk
 
 from services.tether import code_in
 from services.paths import STATE
+from shared.widgets import square
 
 
 @dataclass
@@ -70,11 +71,7 @@ def avatar(notification: Any) -> GdkPixbuf.Pixbuf | None:
         return None
     if not pixbuf or pixbuf.get_width() <= 0 or pixbuf.get_height() <= 0:
         return None
-    width, height = pixbuf.get_width(), pixbuf.get_height()
-    scale = AVATAR / min(width, height)
-    width, height = max(AVATAR, round(width * scale)), max(AVATAR, round(height * scale))
-    pixbuf = pixbuf.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
-    return pixbuf.new_subpixbuf((width - AVATAR) // 2, (height - AVATAR) // 2, AVATAR, AVATAR).copy()
+    return square(pixbuf, AVATAR)
 
 
 IMG = re.compile(r"""<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>""", re.I)

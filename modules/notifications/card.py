@@ -10,27 +10,12 @@ from typing import Callable
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.eventbox import EventBox
-import cairo
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 from modules.notifications.record import NotificationRecord
 from services import mock
-from shared.ui import meter
-from shared.widgets import css, cursor, flag, line, short_time, text, wrapped
-
-
-def rounded(pixbuf: GdkPixbuf.Pixbuf, radius: float = 10) -> Gtk.Image:
-    # GTK3 CSS border-radius doesn't clip images: clip with cairo instead
-    size = pixbuf.get_width()
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-    cr = cairo.Context(surface)
-    for x, y, angle in ((size - radius, radius, -0.5), (size - radius, size - radius, 0), (radius, size - radius, 0.5), (radius, radius, 1)):
-        cr.arc(x, y, radius, angle * 3.14159, (angle + 0.5) * 3.14159)
-    cr.close_path()
-    cr.clip()
-    Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
-    cr.paint()
-    return Gtk.Image.new_from_surface(surface)
+from shared.ui import icon_button, meter
+from shared.widgets import css, cursor, flag, line, rounded, short_time, text, wrapped
 
 
 HIDDEN_APPS = {"", "notify-send"}  # a sender that names nothing anyone would recognise
@@ -81,14 +66,12 @@ class NotificationCard(EventBox):
             progress.hide()
             progress.set_no_show_all(True)
         summary = record.title or ("Open notification" if center and record.action else "")
-        title: Gtk.Widget = wrapped(summary, "notification-title", chars=32)
-        if center and record.action:
-            title = cursor(Button(child=title, style_classes=("notification-open",), on_clicked=lambda *_: activate(record, record.action)))
-            title.get_accessible().set_name(f"{record.app} · {summary}")
-        self.body = body = wrapped("", "notification-body", chars=45)
+        app = app_name(record.app)
+        self.body = body = wrapped("", "notification-body", chars=34)
         body.set_markup(body_markup(record.body))
         buttons: list[Gtk.Widget] = []
-        if record.buttons:
+        for start in range(0, len(record.buttons), 2):
+            pair = record.buttons[start:start + 2]
             row = Box(
                 spacing=2,  # hairline seams of card color: one control, separate targets
                 style_classes=("notification-buttons",),
@@ -100,49 +83,49 @@ class NotificationCard(EventBox):
                         style_classes=("notification-button",),
                         on_clicked=lambda *_, action=action: activate(record, action),
                     ), "pointer")
-                    for action, label in record.buttons
+                    for action, label in pair
                 ],
             )
-            for child, (_, label) in zip(row.get_children(), record.buttons, strict=True):
+            for child, (_, label) in zip(row.get_children(), pair, strict=True):
                 child.get_accessible().set_name(label)
+                child.set_tooltip_text(label)
             row.set_homogeneous(True)  # Fabric's Box ignores homogeneous=True in __init__
             buttons.append(row)
-        dismiss = cursor(Button(label="×", style_classes=("notification-close",), tooltip_text="Dismiss", on_clicked=lambda *_: close(record)))
-        dismiss.get_accessible().set_name("Dismiss notification")
+        dismiss = icon_button("󰅖", lambda *_: close(record), "notification-close", tooltip="Dismiss notification")
+        dismiss.set_valign(Gtk.Align.START)
+        if record.avatar:
+            icon = rounded(record.avatar)
+        elif record.icon:
+            icon = css(Gtk.Image.new_from_pixbuf(record.icon), "notification-icon")
+        else:
+            icon = text(app[:1] or "󰂚", "notification-icon")
+        icon.set_valign(Gtk.Align.START)
+        # The sender, title and body share their left edge even with a larger avatar.
+        stamp = f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, mock.now())
+        meta = Box(spacing=6, children=[
+            *((Gtk.Image.new_from_pixbuf(record.icon.scale_simple(14, 14, GdkPixbuf.InterpType.BILINEAR)),) if record.avatar and record.icon else ()),
+            line(app, "notification-app"),
+            *((text("Urgent", "notification-urgent"),) if record.urgency == 2 else ()),
+            text(stamp, "notification-time"),
+        ])
+        title: Gtk.Widget = wrapped(summary, "notification-title", chars=25)
+        if center and record.action:
+            title = cursor(Button(child=title, style_classes=("notification-open",), on_clicked=lambda *_: activate(record, record.action)))
+            title.get_accessible().set_name(f"{app} · {summary}" if app else summary)
+            title.get_accessible().set_description(body.get_text())
+        elif center:
+            dismiss.get_accessible().set_description(" · ".join(filter(None, (app, summary, body.get_text()))))
+        heading = Box(orientation="v", spacing=2, h_expand=True, children=[meta, *([title] if summary else [])])
+        content = Box(orientation="v", spacing=3, h_expand=True, children=[
+            Box(spacing=8, children=[heading, dismiss]),
+            *([body] if record.body else []),
+        ])
         card = Box(
             orientation="v",
-            spacing=4,
-            style_classes=("notification", *(('critical',) if record.urgency == 2 else ())),
+            spacing=6,
+            style_classes=("notification", *(("critical",) if record.urgency == 2 else ())),
             children=[
-                Box(
-                    spacing=10,
-                    children=[
-                        rounded(record.avatar) if record.avatar
-                        else css(Gtk.Image.new_from_pixbuf(record.icon), "notification-icon") if record.icon
-                        else text("󰂚", "notification-icon"),
-                        Box(
-                            orientation="v",
-                            spacing=1,
-                            h_expand=True,
-                            children=[
-                                Box(
-                                    spacing=5,
-                                    children=[
-                                        # with an avatar in front, the app icon shrinks next to the app name
-                                        *((Gtk.Image.new_from_pixbuf(record.icon.scale_simple(14, 14, GdkPixbuf.InterpType.BILINEAR)),) if record.avatar and record.icon else ()),
-                                        *((line(app_name(record.app), "notification-app", chars=16),) if app_name(record.app) else ()),
-                                        *((text("Urgent", "notification-urgent"),) if record.urgency == 2 else ()),
-                                    ],
-                                ),
-                                title,
-                            ],
-                        ),
-                        # the center's day headings carry the day, so a card there says only the time
-                        text(f"{datetime.fromtimestamp(record.time):%H:%M}" if center else short_time(record.time, mock.now()), "notification-time"),
-                        dismiss,
-                    ],
-                ),
-                body,
+                Box(spacing=10, children=[icon, content]),
                 *((css(Gtk.Image.new_from_pixbuf(record.image), "notification-image"),) if record.image else ()),
                 *buttons,
                 progress,

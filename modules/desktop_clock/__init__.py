@@ -10,8 +10,8 @@ from gi.repository import GLib
 from modules.base import Module
 from services import mock
 from services.monitors import Monitor
-from shared.widgets import text
-from shared.window import Centered, MonitorWindow
+from shared.widgets import flag, text
+from shared.window import Centered, MonitorWindow, PopupWindow
 
 
 class DesktopClock(Module):
@@ -19,7 +19,15 @@ class DesktopClock(Module):
 
     def build(self) -> list[ClockWindow]:
         windows = [ClockWindow(monitor) for monitor in self.shell.monitors]
-        Centered.watchers.append(lambda active: [w.set_opacity(0.12 if active == w.monitor else 1.0) for w in windows])
+
+        def dim(active: list[PopupWindow]) -> None:
+            for window in windows:
+                half = window.get_preferred_width()[1] / 2
+                covered = any(p.monitor == window.monitor and p.center_clearance < half for p in active)
+                window.set_opacity(0.12 if covered else 1.0)
+
+        Centered.watchers.append(dim)
+
         def tick() -> bool:
             for window in windows:
                 window.update()
@@ -37,12 +45,15 @@ class ClockWindow(MonitorWindow):
     def __init__(self, monitor: Monitor):
         self.time = text("", "desktop-clock-time")
         self.date = text("", "desktop-clock-date")
+        clock = Box(orientation="v", style_classes=("desktop-clock",), children=[self.date, self.time])
+        flag(clock, "compact", monitor.width < 1100)
         # an unanchored layer surface is centred on its output; the bottom layer keeps it under every window, and
         # pass_through lets clicks reach the desktop. Only as big as the clock: the redraw each second stays small
         super().__init__(monitor, title=f"fabric-desktop-clock-{monitor.name}", layer="bottom", anchor="", pass_through=True,
-                         child=Box(orientation="v", style_classes=("desktop-clock",), children=[self.time, self.date]))
+                         child=clock)
 
     def update(self) -> None:
         now = mock.now()
-        self.time.set_label(now.strftime("%H:%M:%S"))
-        self.date.set_label(now.strftime("%A %-d %B"))
+        self.time.set_markup(f'{now:%H:%M}<span size="36%" fgalpha="88%" letter_spacing="0"> {now:%S}</span>')
+        self.time.get_accessible().set_name(now.strftime("%H:%M:%S"))
+        self.date.set_text(now.strftime("%A, %-d %B"))

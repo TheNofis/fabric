@@ -86,7 +86,7 @@ def open_terminal(terminal: str, title: str, command: str, extra_args: list[str]
         if done:
             done(True)
         return
-    args = [terminal, "-t", title, "-e", "sh", "-c", command, *(extra_args or ())]
+    args = [terminal, "-T", title, "-e", "sh", "-c", command, *(extra_args or ())]
     if done:
         capture(args, lambda ok, _out, _err: done(ok))
     else:

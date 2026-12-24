@@ -12,7 +12,6 @@ from fabric.notifications import Notifications
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.revealer import Revealer
-from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk
 
 from modules.notifications import record as history
@@ -31,6 +30,7 @@ from shared.window import BarPanel, Centered, OverlayWindow, PopupScroll, PopupW
 
 MAX_POPUPS = 4
 MAX_HISTORY = 50
+HOVER_LIMIT = 10  # s: a popup that opens under a resting pointer, or misses the leave, must still go away
 DND_FILE = STATE / "dnd"
 
 
@@ -86,9 +86,10 @@ class NotificationHub:
         self.clear_confirm = Confirm(self.clear_button, self.clear, self.on_arm_clear)
         self.clear_button.set_sensitive(False)
         for button in (self.dnd_button, self.clear_button):
-            button.set_valign(Gtk.Align.CENTER)  # 36px pills, not stretched to the clock's height
+            button.set_valign(Gtk.Align.CENTER)
         # the bar already shows the clock: the head names the panel and how much is in it
         self.count_label = text("", "notification-center-count", xalign=0)
+        history_scroll = PopupScroll(self.history, -1)
         center_body = Box(
             orientation="v",
             spacing=8,
@@ -98,19 +99,12 @@ class NotificationHub:
                     spacing=10,
                     style_classes=("notification-center-head",),
                     children=[
-                        Box(orientation="v", h_expand=True, v_align="center", children=[text("Notifications", "notification-center-title", xalign=0), self.count_label]),
+                        Box(orientation="v", h_expand=True, v_align="center", children=[text("Notifications", "ui-title", xalign=0), self.count_label]),
                         self.dnd_button,
                         self.clear_button,
                     ],
                 ),
-                ScrolledWindow(
-                    h_scrollbar_policy="never",
-                    v_scrollbar_policy="automatic",
-                    propagate_height=False,  # Fabric defaults to True: the list would grow the window past the screen
-                    child=self.history,
-                    h_expand=True,
-                    v_expand=True,
-                ),
+                history_scroll,
             ],
         )
         self.popup_scroll = PopupScroll(self.popups, monitor.height - POPUP_TOP - CONTENT_GAP)
@@ -126,7 +120,9 @@ class NotificationHub:
             def move_to_monitor(self, mon: Monitor | None) -> None:
                 super().move_to_monitor(mon)
                 if mon is not None:
-                    self.set_size_request(400, min(720, mon.height - POPUP_TOP - CONTENT_GAP))
+                    self.center_clearance = mon.width // 2 - CONTENT_GAP - self.get_size_request()[0]
+                    # The header and the frame stay in place as the history scrolls.
+                    history_scroll.set_max_content_height(min(720, mon.height - POPUP_TOP - CONTENT_GAP) - 90)
 
         self.center_window = CenterWindow(
             monitor,
@@ -134,9 +130,10 @@ class NotificationHub:
             dismissible=True,
             anchor="top right",
             margin=(POPUP_TOP, CONTENT_GAP, 0, 0),
-            size=(400, min(720, monitor.height - POPUP_TOP - CONTENT_GAP)),
+            size=(408, -1),
             child=center_body,
         )
+        self.center_window.move_to_monitor(monitor)
         self.center_window.connect("hide", lambda *_: self.clear_confirm.arm(False))
         self.center_window.connect("show", lambda *_: self.render())  # "Today" and "Yesterday" move at midnight
         Centered.add(self.center_window)
@@ -260,11 +257,12 @@ class NotificationHub:
     def hover(self, notification_id: int, inside: bool, event: Gdk.EventCrossing) -> bool:
         if event.detail == Gdk.NotifyType.INFERIOR:  # pointer moved onto the close button, still inside
             return False
-        if inside and (timer := self.timers.pop(notification_id, None)):
-            GLib.source_remove(timer)
-            end, total = self.deadlines.pop(notification_id)
-            self.paused[notification_id] = (end - time.monotonic(), total)
+        if inside and (deadline := self.deadlines.pop(notification_id, None)):
+            GLib.source_remove(self.timers[notification_id])
+            self.paused[notification_id] = (deadline[0] - time.monotonic(), deadline[1])
+            self.timers[notification_id] = GLib.timeout_add(HOVER_LIMIT * 1000, self.expire, notification_id)
         elif not inside and (paused := self.paused.pop(notification_id, None)):
+            GLib.source_remove(self.timers[notification_id])
             self.arm(notification_id, max(paused[0], 1.5), paused[1])  # never vanish the instant the pointer leaves
         return False
 
@@ -323,7 +321,7 @@ class NotificationHub:
     def activate(self, record: NotificationRecord, action: str) -> None:
         code = code_in(f"{record.title} {record.body}") if action == "copy-code" else None
         if code:  # copied here, so the card closes with it
-            copy_text(code)
+            copy_text(code, sensitive=True)
             self.close(record)
             return
         if action == "reply" and self.reply and record.app.lower() in ("tether", "iphone") and self.reply(record):
@@ -364,7 +362,7 @@ class NotificationHub:
             NotificationRecord(9002, "Dayline", "Reminder in 30 minutes", "Ship the new shell panels", 0, "", today.replace(hour=10, minute=0).timestamp()),
             NotificationRecord(9003, "Claude", "Usage is on pace", "Session 63% · resets today 12:48", 0, "", today.replace(hour=9, minute=45).timestamp()),
         ):
-            self.add_history(record)
+            self.records.append(record)
             if record.id != 9003:
                 popup = self.card(record, False)
                 self.popups.add(slide(popup, "down"))
@@ -393,11 +391,24 @@ class NotificationHub:
 def check() -> None:
     from tempfile import TemporaryDirectory
     from pathlib import Path
-    from unittest.mock import patch
+    from unittest.mock import Mock, patch
 
     noon, yesterday = datetime(2026, 10, 11, 12).timestamp(), datetime(2026, 10, 10, 12).timestamp()
     records = [NotificationRecord(i, "vesktop", title, "", 0, "", at) for i, title, at in ((1, "A", noon), (2, "B", noon), (3, "A", noon), (4, "A", yesterday))]
     assert [(day.day, [[r.id for r in stack] for stack in stacks]) for day, stacks in groups(records)] == [(11, [[1, 3], [2]]), (10, [[4]])]
+
+    # hovering pauses the countdown, but only up to HOVER_LIMIT; leaving resumes it
+    hub = SimpleNamespace(timers={1: 11}, deadlines={1: (time.monotonic() + 2, 2.5)}, paused={}, expire=None, arm=Mock())
+    with patch.object(GLib, "source_remove") as removed, patch.object(GLib, "timeout_add", return_value=12) as added:
+        crossing = SimpleNamespace(detail=Gdk.NotifyType.ANCESTOR)
+        for _ in range(2):  # a repeated enter must not extend the limit
+            NotificationHub.hover(hub, 1, True, crossing)
+        added.assert_called_once_with(HOVER_LIMIT * 1000, None, 1)
+        assert hub.timers == {1: 12} and not hub.deadlines
+        NotificationHub.hover(hub, 1, False, crossing)
+        assert [call.args[0] for call in removed.call_args_list] == [11, 12] and not hub.paused
+        hub.arm.assert_called_once()
+
     with TemporaryDirectory() as directory:
         bad = Path(directory) / "notifications.json"
         bad.write_text("{}")

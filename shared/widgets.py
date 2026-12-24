@@ -4,13 +4,15 @@ Commands: services/proc.py (processes), services/audio.py (volume)."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from math import pi
 from typing import Any, TypeVar
 
+import cairo
 from fabric.widgets.box import Box
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.label import Label
 from fabric.widgets.revealer import Revealer
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 W = TypeVar("W", bound=Gtk.Widget)
 
@@ -138,6 +140,28 @@ def flag(widget: Gtk.Widget, name: str, enabled: bool) -> None:
     (context.add_class if enabled else context.remove_class)(name)
 
 
+def square(pixbuf: GdkPixbuf.Pixbuf, size: int) -> GdkPixbuf.Pixbuf:
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    side = min(width, height)
+    crop = pixbuf.new_subpixbuf((width - side) // 2, (height - side) // 2, side, side)
+    return crop.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR)
+
+
+def rounded(pixbuf: GdkPixbuf.Pixbuf) -> Gtk.Image:
+    # GTK3 CSS border-radius doesn't clip images: clip with cairo instead
+    size = pixbuf.get_width()
+    radius = size / 4
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surface)
+    for x, y, angle in ((size - radius, radius, -0.5), (size - radius, size - radius, 0), (radius, size - radius, 0.5), (radius, radius, 1)):
+        cr.arc(x, y, radius, angle * pi, (angle + 0.5) * pi)
+    cr.close_path()
+    cr.clip()
+    Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
+    cr.paint()
+    return Gtk.Image.new_from_surface(surface)
+
+
 def text(value: str = "", *classes: str, xalign: float | None = None) -> Label:
     label = Label(label=value, style_classes=classes)
     if xalign is not None:
@@ -253,7 +277,7 @@ def hover_reveal(child: Gtk.Widget, revealer: Revealer, **kwargs: Any) -> EventB
         bar = child.get_toplevel()
         # On narrow outputs the tooltip carries the detail instead of pushing the tray off screen.
         extra = revealer.get_child().get_preferred_width()[1] - revealer.get_preferred_width()[0]
-        if bar.get_preferred_width()[0] + extra <= bar.monitor.width:
+        if bar.get_preferred_width()[1] + extra <= bar.monitor.width:
             revealer.reveal()
         return False
 

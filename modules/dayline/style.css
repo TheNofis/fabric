@@ -6,57 +6,54 @@
   padding: 18px 20px 16px;
   color: @fg;
 }
-/* the month grid at launcher scale: squarer, roomier cells */
-.dayline .ui-day-cell { min-width: 34px; min-height: 36px; border-radius: 10px; }
-.dayline .dayline-month.compact .ui-day-cell { min-height: 27px; }
-.dayline-month.compact .dayline-next { margin-top: 2px; }
-.dayline .ui-day-num { margin-top: 5px; }
-.dayline .ui-day-dot { font-size: 8px; }
+.dayline.compact { padding: 12px 20px; }
+.dayline.compact .dayline-next { margin-top: 2px; }
 .dayline-next { margin-top: 12px; }
-.dayline-section { color: @muted; font-size: 11px; font-weight: 600; }
+.dayline-section { color: @muted; font-size: 12px; font-weight: 600; }
 .dayline-day { min-width: 330px; }
 .dayline-day scrolledwindow { background-color: transparent; }
 
-.dayline-note { padding: 7px 8px; border-radius: 10px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-note { padding: 6px 8px; outline-offset: -2px; -gtk-outline-radius: 10px; border-radius: 10px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-next .dayline-note { padding: 5px 8px; }
+.dayline.compact .dayline-note { padding: 3px 8px; }
 .dayline-note:hover { background-color: alpha(@fg, 0.06); }
-.dayline-note:active { background-color: alpha(black, 0.25); }
-.dayline-note.editing { background-color: alpha(@fg, 0.12); }
+.dayline-note:active { background-color: @pressed; }
+.dayline-note.editing { background-color: @selected; }
 .dayline-note.editing:hover { background-color: alpha(@fg, 0.16); }
-.dayline-when { color: @muted; font-size: 11px; font-weight: 500; }
-.dayline-when.time { min-width: 50px; }
-.dayline-next .dayline-when { font-size: 12px; }
+.dayline-when { color: @muted; font-size: 12px; font-weight: 500; }
+.dayline-when.time { min-width: 48px; }
 .dayline-text { color: @fg; font-size: 13px; }
 .dayline-next .dayline-text { font-size: 12px; }
 .dayline-note.past .dayline-text, .dayline-note.past .dayline-when { color: @hint; }
-.dayline-delete { color: @hint; min-width: 28px; min-height: 28px; margin: -3px; border-radius: 999px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-delete { color: @hint; min-width: 24px; min-height: 24px; border-radius: 999px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-note:hover .dayline-delete, .dayline-note.editing .dayline-delete, .dayline-delete:focus { color: @muted; }
 .dayline-delete:hover { color: @critical; background-color: alpha(@critical, 0.14); }
-.dayline-delete:active { background-color: alpha(black, 0.25); }
+.dayline-delete:active { background-color: @pressed; }
 .dayline-note .dayline-delete.armed { padding: 0 6px; color: white; background-color: @critical_fill; }
-.dayline-delete label { font-size: 12px; }
-.dayline-undo { color: @accent_text; font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background-color: alpha(@accent, 0.16); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-delete label { font-size: 14px; }
+.dayline-delete.armed label, .dayline-undo label { font-size: 12px; font-weight: 600; }
+.dayline-undo { color: @accent_text; min-height: 24px; padding: 0 10px; border-radius: 999px; background-color: alpha(@accent, 0.16); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-undo:hover { background-color: alpha(@accent, 0.26); }
 .dayline-undo:active { background-color: alpha(@accent, 0.36); }
 .dayline-empty { color: @muted; font-size: 12px; padding: 7px 0; }
 
 /* Reminders: the circle completes (accent once done: a state), done notes strike through and fade.
    Marks trail the note: priority in plain weight, the flag in Apple's orange, repeat muted. */
-.dayline-check { min-width: 28px; min-height: 28px; margin: -4px; padding: 0; border-radius: 999px; color: @hint; background-color: transparent; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
-.dayline-check label { font-size: 15px; }
+.dayline-check { min-width: 24px; min-height: 24px; padding: 0; border-radius: 999px; color: @hint; background-color: transparent; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-check label { font-size: 17px; }
 .dayline-check:hover { color: @fg; background-color: alpha(@fg, 0.10); }
-.dayline-check:active { background-color: alpha(black, 0.25); }
+.dayline-check:active { background-color: @pressed; }
 .dayline-note.done .dayline-check { color: @focus; }
 .dayline-note.done .dayline-text { text-decoration-line: line-through; color: @hint; }
 .dayline-note.done .dayline-when, .dayline-note.done .dayline-desc { color: @hint; }
-.dayline-desc { color: @muted; font-size: 11px; margin-top: 1px; }
+.dayline-desc { color: @muted; font-size: 12px; margin-top: 2px; }
 .dayline-mark-priority { color: @muted; font-size: 12px; font-weight: 800; letter-spacing: -0.03em; }
 .dayline-mark-priority.p5 { color: @fg; }
 .dayline-mark-priority.p1 { color: @critical; }
 .dayline-mark-flag { color: @warning; font-size: 12px; }
 .dayline-mark-repeat { color: @muted; font-size: 12px; }
 /* missed: red is the state, so it outranks the past dimming */
-.dayline-note.overdue { margin-bottom: 2px; border-radius: 5px; background-color: alpha(@critical, 0.05); }
+.dayline-note.overdue { margin-bottom: 2px; background-color: alpha(@critical, 0.05); }
 .dayline-note.overdue:hover { background-color: alpha(@critical, 0.09); }
 .dayline-note.overdue.editing { background-color: alpha(@critical, 0.14); }
 .dayline-note.overdue .dayline-text { color: mix(@fg, @critical, 0.18); }
@@ -65,21 +62,21 @@
 .dayline-note.overdue .dayline-check:hover { color: @critical; background-color: alpha(@critical, 0.16); }
 .dayline-note.done .dayline-mark-priority, .dayline-note.done .dayline-mark-flag { color: @hint; }
 /* "No date": a section heading that is also a target, like a day cell. */
-.dayline-undated { margin: 10px -8px 2px; padding: 4px 8px; border-radius: 8px; color: @muted; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
-.dayline-undated label { font-size: 11px; font-weight: 600; }
+.dayline-undated { margin: 8px 0 2px; min-height: 26px; padding: 0 8px; border-radius: 10px; outline-offset: -2px; color: @muted; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-undated label { font-size: 12px; font-weight: 600; }
+.dayline.compact .dayline-undated { margin: 2px 0 0; }
 .dayline-undated:hover { color: @fg; background-color: alpha(@fg, 0.06); }
-.dayline-undated:active { background-color: alpha(black, 0.25); }
+.dayline-undated:active { background-color: @pressed; }
 .dayline-undated.selected { color: @fg; background-color: alpha(@fg, 0.14); }
 .dayline-undated.selected:hover { background-color: alpha(@fg, 0.18); }
 .dayline-undated .dayline-undated-add { color: @hint; font-weight: 500; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-undated:hover .dayline-undated-add, .dayline-undated:focus .dayline-undated-add { color: @muted; }
 
 /* List tabs: the day cell's language in a row; the list's own color is only its dot. */
-.dayline-tabs { margin: -4px -6px 0; }
-.dayline-tab { padding: 4px 10px; border-radius: 8px; color: @muted; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-tab { min-height: 26px; padding: 0 10px; outline-offset: -2px; border-radius: 8px; color: @muted; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-tab label { font-size: 12px; font-weight: 500; }
 .dayline-tab:hover { color: @fg; background-color: alpha(@fg, 0.08); }
-.dayline-tab:active { background-color: alpha(black, 0.25); }
+.dayline-tab:active { background-color: @pressed; }
 .dayline-tab.active { color: @fg; background-color: transparent; }  /* the fill is the gliding thumb */
 .dayline-tab.active:hover { background-color: alpha(@fg, 0.06); }
 .dayline-tab-thumb { background-color: alpha(@fg, 0.14); border-radius: 8px; }
@@ -87,30 +84,28 @@
 
 /* Composer: the password pill (ui.css) at panel scale; time is a quiet mono field at the end. */
 .dayline-input { padding: 8px 14px; }
-.dayline-input.invalid, .invalid > .dayline-input { border-color: @critical; }
-.dayline-entry { color: @fg; caret-color: @focus; font-size: 13px; }
-.dayline-entry selection, .dayline-time-entry selection { background-color: alpha(@accent, 0.45); }
-.dayline-time-entry { color: @fg; caret-color: @focus; font-size: 12px; padding-left: 10px; border-left: 1px solid alpha(white, 0.10); }
-.dayline-caption { color: @muted; font-size: 11px; padding: 0 2px; }
+.dayline-time-entry { color: @fg; caret-color: @focus; font-size: 12px; padding-left: 10px; border-left: 1px solid @border; }
+.dayline-caption { color: @muted; font-size: 12px; padding: 0 2px; }
+.dayline-caption.failed { color: @critical; }
 .dayline-time-entry:disabled { color: alpha(@fg, 0.45); }
-.dayline-desc-entry { color: @muted; caret-color: @focus; font-size: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid alpha(white, 0.08); }
-.dayline-desc-entry selection { background-color: alpha(@accent, 0.45); }
+.dayline-desc-entry { color: @muted; caret-color: @focus; font-size: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid @card_border; }
 /* Priority and list chip: quiet pills inside the composer, full voice once they carry a choice. */
-.dayline-prio, .dayline-chip { min-height: 22px; padding: 0 8px; border-radius: 999px; color: @muted; background-color: alpha(@fg, 0.06); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-prio { min-width: 8px; }
+.dayline-prio, .dayline-chip { min-height: 24px; padding: 0 8px; border-radius: 999px; color: @muted; background-color: alpha(@fg, 0.06); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-prio label { font-size: 12px; font-weight: 700; }
 .dayline-prio:hover, .dayline-chip:hover { color: @fg; background-color: alpha(@fg, 0.10); }
-.dayline-prio:active, .dayline-chip:active { background-color: alpha(black, 0.25); }
+.dayline-prio:active, .dayline-chip:active { background-color: @pressed; }
 .dayline-prio.set { color: @fg; }
-.dayline-chip-title { font-size: 11px; font-weight: 500; }
+.dayline-chip-title { font-size: 12px; font-weight: 500; }
 .dayline-chip.moved { color: @fg; background-color: alpha(@accent, 0.22); }
 /* Time picker: 24 hours in two rows, quarter hours below; the picked slot is a neutral fill,
    hours already gone today fade but stay clickable. */
-.dayline-picker { padding: 8px; border-radius: 12px; background-color: alpha(white, 0.06); margin-bottom: 2px; }
+.dayline-picker { padding: 8px; border-radius: 12px; background-color: @card; margin-bottom: 2px; }
 .dayline-slot { min-height: 26px; padding: 0 6px; border-radius: 7px; color: @fg; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
-.dayline-slot label { font-size: 11px; }
+.dayline-slot label { font-size: 12px; }
 .dayline-slot:hover { background-color: alpha(@fg, 0.10); }
 .dayline-slot.minute { margin-top: 6px; }  /* the minutes row sits apart from the hours */
-.dayline-slot:active { background-color: alpha(black, 0.25); }
+.dayline-slot:active { background-color: @pressed; }
 .dayline-slot.past { color: @muted; }
 .dayline-slot.selected { background-color: alpha(@fg, 0.20); color: @fg; }
 .dayline-slot.selected:hover { background-color: alpha(@fg, 0.26); }

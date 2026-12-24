@@ -9,9 +9,8 @@
 .volume-osd-label { color: @fg; font-size: 13px; font-weight: 600; }
 .volume-osd-label.dim { color: @muted; }
 .volume-osd-meter.dim progress { background-color: alpha(@fg, 0.30); }
-/* Layouts: the kit's Segmented straight on the OSD glass, thumb inset 6px inside the 1px border
-   and concentric with it (22 - 7 = 15). Caps Lock tints the picked layout cyan, like the bar's caps pill. */
+/* Keep the thumb concentric with the 22px glass at a 6px inset. */
 .layout-osd-row { margin: -4px -8px; }
-.layout-osd-segments.ui-segmented-thumb { border-radius: 15px; }
+.layout-osd-segments.ui-segmented-thumb { border-radius: 16px; }
 .layout-osd-segments.caps-lock .ui-segment.active { color: @info; }
 .layout-osd-caps { margin: 6px 8px 6px 0; }

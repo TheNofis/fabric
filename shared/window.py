@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fabric.core.service import Property
+from fabric.widgets.box import Box
 from fabric.widgets.scrolledwindow import ScrolledWindow
 from gi.repository import Gdk, GLib, Gtk
 
@@ -110,6 +111,7 @@ class PopupWindow(MonitorWindow):
     grabbed: list[PopupWindow] = []  # open dismissible popups, the one with the keyboard last
     # False (password prompts): a click outside does nothing, only Esc and the buttons close
     outside_click_closes = True
+    center_clearance = 0  # horizontal distance from the middle of the output to the nearest popup edge
 
     def __init__(self, monitor: Monitor, dismissible: bool = False, **kwargs: Any):
         # on-demand, set before mapping: Hyprland hands such a layer the keyboard when it maps, and unlike an
@@ -164,11 +166,11 @@ class Centered:
 
     windows: list[PopupWindow] = []
     dimmers: list[PopupWindow] = []
-    watchers: list[Callable[[Monitor | None], Any]] = []
+    watchers: list[Callable[[list[PopupWindow]], Any]] = []
 
     @classmethod
     def notify(cls) -> None:
-        active = next((w.monitor for w in (*cls.dimmers, *cls.windows) if w.get_visible()), None)
+        active = [w for w in (*cls.dimmers, *cls.windows) if w.get_visible()]
         for watcher in cls.watchers:
             watcher(active)
 
@@ -195,7 +197,7 @@ class PopupScroll(ScrolledWindow):
     """Layer surfaces can get GTK's minimum height, even when the natural height fits."""
 
     def __init__(self, child: Gtk.Widget, height: int):
-        super().__init__(child=child, h_scrollbar_policy="never", v_scrollbar_policy="automatic")
+        super().__init__(child=child, h_scrollbar_policy="never", v_scrollbar_policy="automatic", overlay_scroll=True)
         self.set_max_content_height(height)
         self.set_can_focus(False)
 
@@ -236,8 +238,14 @@ class BarPanel(PopupWindow):
     instances: list[BarPanel] = []
 
     def __init__(self, monitor: Monitor, name: str, child: Gtk.Widget):
-        self.scroll = PopupScroll(child, monitor.height - POPUP_TOP - CONTENT_GAP)
-        super().__init__(monitor, dismissible=True, title=f"fabric-{name}-{monitor.name}", anchor="top left", child=self.scroll)
+        # Keep the rounded frame stationary while tall menus scroll inside its 10px insets.
+        height = monitor.height - POPUP_TOP - CONTENT_GAP
+        self.scroll = PopupScroll(child, height - 20)
+        frame = Box(style_classes=("popup",), children=[self.scroll])
+        if height < 480:
+            frame.get_style_context().add_class("compact")
+        super().__init__(monitor, dismissible=True, title=f"fabric-{name}-{monitor.name}", anchor="top left", child=frame)
+        Centered.also_dim(self)
         BarPanel.instances.append(self)
 
     def toggle_at(self, slot: Gtk.Widget) -> None:
@@ -251,8 +259,9 @@ class BarPanel(PopupWindow):
             window.hide()
         x = (slot.translate_coordinates(slot.get_toplevel(), 0, 0) or (0, 0))[0]
         width = self.get_child().get_preferred_width()[1]
-        # 16px = .popup side padding, so the panel's content lines up with the slot's
-        x = min(max(x - 16, CONTENT_GAP), self.monitor.width - width - CONTENT_GAP)
+        x = min(max(x - 18, CONTENT_GAP), self.monitor.width - width - CONTENT_GAP)
+        middle = self.monitor.width // 2
+        self.center_clearance = max(0, x - middle, middle - x - width)
         self.scroll.get_vadjustment().set_value(0)
         self.margin = (POPUP_TOP, 0, 0, x)
         self.show_all()

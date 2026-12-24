@@ -10,8 +10,8 @@ from fabric.widgets.button import Button
 from modules.display.logic import shown
 from services.display import LIMITS, NEUTRAL, DisplayState
 from services.system import BacklightState
-from shared.ui import Confirm, HintEntry, Slider, big_value, button, check, header, icon_button, input_box, list_row, page_kwargs, row_list, slider
-from shared.widgets import brightness_icon, cursor, flag, text, wrapped
+from shared.ui import Confirm, HintEntry, Slider, button, check, header, icon_button, input_box, list_row, page_kwargs, row_list, slider
+from shared.widgets import brightness_icon, cursor, flag, line, text, wrapped
 
 LABELS = {"brightness": "Brightness", "warmth": "Warmth"}
 
@@ -22,7 +22,7 @@ class DisplayPage(Box):
         self.backlight = backlight
         self.shown_presets: tuple[Any, ...] | None = None
 
-        self.heading = big_value()
+        self.heading = line("", "ui-big")
         self.edited = text("Edited", "ui-detail", "display-edited", xalign=0)
         self.reset_button = cursor(Button(label="Reset", style_classes=("display-link",), tooltip_text="Neutral warmth",
                                           on_clicked=lambda *_: state.reset()), "pointer")
@@ -42,16 +42,18 @@ class DisplayPage(Box):
         self.list = row_list()
         self.update_button = cursor(Button(label="Update", style_classes=("display-link",), on_clicked=lambda *_: self.store(state.value["active"])), "pointer")
         self.empty = wrapped("Save the current look to switch back to it in one click.", "ui-detail", chars=36)
-        name = HintEntry("New preset", "ui-field-entry", "display-name")
+        name = HintEntry("New preset", "ui-field-entry")
         self.name_entry = name.entry
         self.name_entry.set_max_length(24)
-        self.name_entry.connect("activate", lambda *_: self.store(self.name_entry.get_text()))
-        self.name_entry.connect("changed", lambda *_: self.sync_save())
         self.save_button = button("Save", lambda *_: self.store(self.name_entry.get_text()), primary=True)
-        for widget in (self.edited, self.reset_button, self.update_button, self.empty, self.rows["brightness"]):
+        self.replace_button = button("Replace", None, primary=True)
+        self.replace = Confirm(self.replace_button, lambda: self.store(self.name_entry.get_text()), prompt="Replace?")
+        self.name_entry.connect("activate", self.submit)
+        self.name_entry.connect("changed", lambda *_: (self.replace.arm(False), self.sync_save()))
+        for widget in (self.edited, self.reset_button, self.update_button, self.empty, self.rows["brightness"], self.save_button, self.replace_button):
             widget.set_no_show_all(True)
 
-        form = input_box(Box(spacing=8, children=[name, self.save_button]), self.name_entry, classes=("ui-field", "display-form"))
+        form = input_box(Box(spacing=8, children=[name, self.save_button, self.replace_button]), self.name_entry, classes=("ui-field", "display-form"))
         super().__init__(**page_kwargs(), children=[
             Box(orientation="v", spacing=10, children=[
                 Box(orientation="v", children=[
@@ -83,12 +85,17 @@ class DisplayPage(Box):
         self.state.store(name)
         self.name_entry.set_text("")
 
+    def submit(self, *_: Any) -> None:
+        action = self.replace_button if self.replace_button.get_visible() else self.save_button
+        if action.is_sensitive():
+            action.clicked()
+
     def sync_save(self) -> None:
         name = self.name_entry.get_text().strip()
         self.save_button.set_sensitive(bool(name))
         existing = bool(name and self.state.preset(name))
-        self.save_button.set_label("Replace" if existing else "Save")
-        self.save_button.set_tooltip_text(f"Overwrite existing preset “{name}”" if existing else "Save current display preset" if name else None)
+        self.save_button.set_visible(not existing)
+        self.replace_button.set_visible(existing)
 
     def render(self) -> None:
         if not self.get_mapped():
@@ -103,6 +110,7 @@ class DisplayPage(Box):
 
         active, edited = value["active"] if self.state.preset(value["active"]) else "", self.state.modified()
         self.heading.set_text(active or "Custom")
+        self.heading.set_tooltip_text(active or None)
         flag(self.heading, "dim", not active)
         self.edited.set_visible(edited)
         self.update_button.set_visible(edited)

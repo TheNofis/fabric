@@ -1,10 +1,10 @@
-/* Big wallpaper clock: quiet Inter Light text on the wallpaper; dims when a centered popup opens over it. */
+/* One typographic group on the wallpaper. The smaller seconds still advance every second. */
 .desktop-clock-time, .desktop-clock-date {
-  font-family: "Inter Variable", sans-serif;
-  font-weight: 300;
-  letter-spacing: -0.02em;
-  color: alpha(white, 0.90);
-  text-shadow: 0 1px 3px alpha(black, 0.85);
+  font-feature-settings: "tnum";
+  color: alpha(white, 0.94);
+  text-shadow: 0 1px 3px alpha(black, 0.32), 0 5px 18px alpha(black, 0.24);
 }
-.desktop-clock-time { font-size: 160px; }
-.desktop-clock-date { font-size: 40px; margin-top: 160px; }  /* the blank line conky had between them */
+.desktop-clock-time { font-size: 156px; font-weight: 600; letter-spacing: -0.035em; }
+.desktop-clock-date { font-size: 28px; font-weight: 500; margin-bottom: -20px; letter-spacing: -0.01em; }
+.desktop-clock.compact .desktop-clock-time { font-size: 110px; }
+.desktop-clock.compact .desktop-clock-date { font-size: 23px; margin-bottom: -12px; }

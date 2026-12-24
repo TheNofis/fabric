@@ -36,7 +36,7 @@ class Channel(Box):
             mute = toggle_source_mute
             self.scale = slider(on_change=lambda value: set_source_volume(f"{value}%"))
         self.scale.get_accessible().set_name(f"{title} volume")
-        self.mute = cursor(Button(style_classes=("sound-mute",), on_clicked=mute), "pointer")
+        self.mute = cursor(Button(style_classes=("sound-mute",), v_align="center", on_clicked=mute), "pointer")
         self.list = row_list()
         super().__init__(
             orientation="v",
@@ -84,7 +84,6 @@ class Channel(Box):
             classes=("default",) if default else (),
             on_clicked=lambda *_: set_default_device(self.target, name),
             tooltip=label,
-            max_chars=28,
         )
 
 

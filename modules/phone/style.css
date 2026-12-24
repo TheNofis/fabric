@@ -1,27 +1,25 @@
-/* iPhone page: the network page's grammar. The switch is the accent fill; the audio disc and
-   "Playing here" take the accent only while the phone's audio plays through this computer, the
-   one state worth seeing from across the room. A shared profile gets the accent check, one still
-   opening says Waiting in the muted voice. Battery is a sysmon meter: orange, then red, when low. */
+/* Playing audio lights the same neutral disc as Control Center. */
 .phone-disc {
-  min-width: 30px;
-  min-height: 30px;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 999px;
-  background-color: alpha(@fg, 0.10);
+  background-color: @card_hover;
   color: @icon;
-  font-size: 14px;
+  font-size: 16px;
   transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .phone-disc.live { background-color: white; color: @bg; }
-.phone-track { color: @fg; font-size: 12px; font-weight: 600; }
+.phone-track { color: @fg; font-size: 13px; font-weight: 600; }
 .phone-track.dim { color: @muted; font-weight: 500; }
-.phone-source { color: @muted; font-size: 11px; }
-.phone-playing { color: @muted; font-size: 11px; }
+.phone-source { color: @muted; font-size: 12px; }
+.phone-playing { color: @muted; font-size: 12px; }
 .phone-playing.live { color: @accent_text; font-weight: 600; }
 
 .phone-rows { margin: 0 -8px; }
-.phone-row { padding: 6px 8px; }
-.phone-row-icon { color: @icon; font-size: 14px; min-width: 16px; }
-.phone-row-title { color: @fg; font-size: 12px; }
-.phone-mark { color: @muted; font-size: 11px; }
-.phone-mark.ready { color: @focus; font-size: 13px; }
-.phone-mark.ready.count { color: @fg; font-size: 11px; font-weight: 600; }  /* "3 unread": a count, not a check */
+.phone-row { min-height: 26px; padding: 4px 8px; }
+.compact .phone-row { min-height: 24px; padding: 0 8px; }
+.phone-row-icon { color: @icon; font-size: 16px; min-width: 18px; }
+.phone-row-title { color: @fg; font-size: 13px; }
+.phone-mark { color: @muted; font-size: 12px; }
+.phone-mark.ready { color: @focus; font-size: 16px; }
+.phone-mark.ready.count { color: @fg; font-size: 12px; font-weight: 600; }  /* "3 unread": a count, not a check */

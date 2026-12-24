@@ -7,7 +7,7 @@ from typing import Any
 
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
-from gi.repository import Gtk, Pango
+from gi.repository import Gtk
 
 from modules.network.logic import links, networks, saved, signal_icon
 from services.hotspot import BAND_LABELS, LABEL_TO_BAND, HotspotState, band_label, validate
@@ -15,10 +15,10 @@ from services.network import WifiRadio, connect_wifi, disconnect_device, forget_
 from services.proc import copy_text
 from services.state import JsonState, State
 from shared.ui import (
-    Confirm, HintEntry, Segmented, big_value, button, check, header, icon_button, input_box,
+    Confirm, HintEntry, Segmented, button, check, header, icon_button, input_box,
     list_row, page_kwargs, password_entry, password_field, row_list, switch,
 )
-from shared.widgets import flag, say, text, wrapped
+from shared.widgets import flag, line, say, text, wrapped
 
 
 class NetworkPage(Box):
@@ -37,16 +37,14 @@ class NetworkPage(Box):
         self.shown_ap: Any = None
         self.profiles: dict[str, list[str]] = {}
 
-        self.name = big_value()
-        self.name.set_ellipsize(Pango.EllipsizeMode.END)
-        self.name.set_max_width_chars(18)
-        self.detail = text("", "ui-detail", xalign=0)
+        self.name = line("", "ui-big")
+        self.detail = wrapped("", "ui-detail", chars=36)
 
         # Hotspot section: toggle switch + summary row + collapsible configuration form
         self.ap_switch = switch(self.on_hotspot_toggle)
         self.ap_switch.get_accessible().set_name("Wi-Fi hotspot")
         self.ap_list = row_list()
-        self.ap_ssid = HintEntry("Hotspot name", "ui-field-entry", "net-ap-entry")
+        self.ap_ssid = HintEntry("Hotspot name", "ui-field-entry")
         self.ap_ssid.entry.set_max_length(32)
         self.ap_ssid.entry.connect("changed", lambda *_: self.sync_ap_form())
         self.ap_ssid.entry.connect("activate", lambda *_: self.ap_pass.grab_focus())
@@ -56,16 +54,16 @@ class NetworkPage(Box):
         self.ap_pass.get_accessible().set_name("Hotspot password")
         self.ap_pass.set_max_length(63)
         self.ap_pass.connect("changed", lambda *_: self.sync_ap_form())
-        self.ap_copy = icon_button("\U000F018F", self.copy_ap_password, "net-ap-eye", tooltip="Copy password")  # nf-md-content_copy
-        self.ap_eye = icon_button("\U000F0208", self.toggle_ap_visibility, "net-ap-eye", tooltip="Show password")  # nf-md-eye
+        self.ap_copy = icon_button("\U000F018F", self.copy_ap_password, "ui-more", tooltip="Copy password")  # nf-md-content_copy
+        self.ap_eye = icon_button("\U000F0208", self.toggle_ap_visibility, "ui-more", tooltip="Show password")  # nf-md-eye
         self.ap_pass_box = input_box(
             Box(spacing=4, children=[self.ap_pass, self.ap_copy, self.ap_eye]),
             self.ap_pass,
             classes=("ui-input", "net-ap-input"),
         )
         self.ap_band = Segmented(tuple(BAND_LABELS.values()), "net-ap-band", on_select=self.pick_ap_band)
-        self.ap_hint = wrapped("", "net-hint", chars=36)
-        self.ap_save = button("Save", lambda *_: self.save_ap(), "net-action", primary=True)
+        self.ap_hint = wrapped("", "ui-hint", chars=36)
+        self.ap_save = button("Save", lambda *_: self.save_ap(), primary=True)
         self.ap_form = Box(
             orientation="v",
             spacing=8,
@@ -77,9 +75,9 @@ class NetworkPage(Box):
                     text("Band", "net-ap-label", xalign=0),
                     Box(style_classes=("net-ap-band-track",), children=[self.ap_band]),
                 ]),
-                Box(spacing=8, style_classes=("net-form",), children=[
+                Box(spacing=8, children=[
                     Box(h_expand=True),
-                    button("Cancel", lambda *_: self.close_ap_edit(), "net-action"),
+                    button("Cancel", lambda *_: self.close_ap_edit()),
                     self.ap_save,
                 ]),
             ],
@@ -93,20 +91,23 @@ class NetworkPage(Box):
         # Wi-Fi client section
         self.switch = switch(lambda _switch, active: radio.set_enabled(active) or True)
         self.switch.get_accessible().set_name("Wi-Fi")
-        self.radio_hint = wrapped("", "net-hint", chars=36)
+        self.radio_hint = wrapped("", "ui-hint", chars=36)
         self.radio_hint.set_no_show_all(True)
         self.wifi_ap_note = text("Wi-Fi is in hotspot mode", "ui-detail", xalign=0)
         self.wifi_list = row_list()
-        self.entry = password_entry(lambda: self.entry.get_text() and self.join(self.asking, self.entry.get_text()))
+        self.wifi_rows: dict[str, Gtk.Widget] = {}
+        self.entry = password_entry(self.submit)
         self.password = password_field(self.entry, classes=("net-password",))
-        self.hint = wrapped("", "net-hint", chars=36)
+        self.hint = wrapped("", "ui-hint", chars=36)
+        self.join_button = button("Join", self.submit, primary=True)
+        self.join_button.set_sensitive(False)
+        self.entry.connect("changed", self.password_changed)
         self.buttons = Box(
             spacing=8,
-            style_classes=("net-form",),
             children=[
                 Box(h_expand=True),
-                button("Cancel", lambda *_: self.ask(""), "net-action"),
-                button("Join", lambda *_: self.entry.get_text() and self.join(self.asking, self.entry.get_text()), "net-action", primary=True),
+                button("Cancel", lambda *_: self.ask("")),
+                self.join_button,
             ],
         )
         self.wifi = Box(
@@ -128,8 +129,10 @@ class NetworkPage(Box):
             widget.set_no_show_all(True)
             widget.hide()  # Fabric widgets start visible
 
+        self.connection = Box(orientation="v", spacing=2, children=[self.name, self.detail])
+        self.connection.set_no_show_all(True)
         super().__init__(**page_kwargs(), children=[
-            Box(orientation="v", spacing=2, children=[self.name, self.detail]),
+            self.connection,
             self.hotspot_section,
             self.wifi,
             self.wired,
@@ -147,9 +150,10 @@ class NetworkPage(Box):
         devices = self.value.get("devices", "")
         has_wifi = bool(links(devices, "wifi")) if devices else True
         wired = links(devices, "ethernet")
+        self.connection.set_visible(not self.ap_editing)
         self.hotspot_section.set_visible(has_wifi)
         self.wifi.set_visible(has_wifi and not self.ap_editing)
-        self.wired.set_visible(bool(wired) and not self.ap_editing)
+        self.wired.set_visible(bool(wired) and not (self.ap_editing or self.asking))
 
     # header: the connection carrying the default route, from the bar's own network state
     def on_route(self, value: dict[str, Any]) -> None:
@@ -171,6 +175,7 @@ class NetworkPage(Box):
             self.name.set_text("Offline")
             self.detail.set_text("Not connected")
             flag(self.name, "dim", True)
+        self.name.set_tooltip_text(self.name.get_text() if iface else None)
 
     def on_hotspot(self, ap: dict[str, Any]) -> None:
         self.on_route(self.route)
@@ -194,24 +199,31 @@ class NetworkPage(Box):
             self.pending = ""
 
         wired = links(devices, "ethernet")
-        self.sync_section_visibility()
-        if self.hotspot_section.get_visible():
-            self.render_hotspot(ap)
-
         self.switch.sync(radio)
         self.wifi_ap_note.set_visible(radio and ap_active)
         self.wifi_list.set_visible(radio and not ap_active)
-        if ap_active:
+        if ap_active or not radio:
+            if self.asking:
+                self.entry.set_text("")
+                self.set_hint("")
             self.asking = ""
             self.open = ""
+        self.sync_section_visibility()
+        if self.hotspot_section.get_visible():
+            self.render_hotspot(ap)
         if self.asking:  # only the network being joined; kept even if it drops out of a scan
             found = [n for n in found if n["ssid"] == self.asking] or [{"ssid": self.asking, "signal": 0, "secure": True, "active": False, "known": False}]
 
-        # rebuild rows only when something visible changed, so a hovered row isn't reset every scan
+        # A scan can change the percentage without changing the icon or the tab order.
+        for network in found:
+            signal = network.pop("signal")
+            network["icon"], network["weak"] = signal_icon(signal), signal < 40
         shown = (found, wired, self.pending, self.asking, self.open)
         if shown != self.shown:
             self.shown = shown
-            self.wifi_list.children = [widget for n in found for widget in self.network_rows(n)]
+            self.wifi_rows.clear()
+            self.wifi_list.children = [widget for n in found for widget in self.network_rows(n)] or [
+                text("No Wi-Fi networks found", "ui-detail", "net-empty", xalign=0)]
             self.wired_list.children = [self.wired_row(link) for link in wired]
         if self.wifi.get_visible():
             self.password.set_visible(bool(self.asking))
@@ -236,10 +248,10 @@ class NetworkPage(Box):
             self.shown_ap = shown_ap
             if busy:
                 doing = "Stopping…" if self.ap_pending is False else "Starting…" if not active else "Applying…"
-                end: Gtk.Widget = text(doing, "net-status")
+                end: Gtk.Widget = text(doing, "ui-detail")
             else:
                 glyph = text("󰅃" if self.ap_editing else "󰏫", "net-ap-edit-icon")
-                end = Box(spacing=6, children=[text(meta, "net-status"), *([check()] if active else []), glyph])
+                end = Box(spacing=6, children=[text(meta, "ui-detail"), *([check()] if active else []), glyph])
             self.ap_list.children = [list_row(
                 "󰀃",
                 ssid,
@@ -279,10 +291,13 @@ class NetworkPage(Box):
         self.ap_editing = False
         self.ap_revealed = False
         self.ap_pass.set_visibility(False)
+        self.ap_pass.set_text("")
         self.ap_form.set_visible(False)
         say(self.ap_hint, "")
         self.sync_section_visibility()
         self.render_hotspot(self.hotspot.value)
+        if self.get_mapped():
+            self.ap_list.get_children()[0].grab_focus()
 
     def pick_ap_band(self, label: str) -> None:
         self.ap_band_value = LABEL_TO_BAND.get(label, "auto")
@@ -299,7 +314,7 @@ class NetworkPage(Box):
         password = self.ap_pass.get_text()
         if not password:
             return
-        copy_text(password)
+        copy_text(password, sensitive=True)
         say(self.ap_hint, "Password copied")
 
     def sync_ap_form(self) -> None:
@@ -328,6 +343,8 @@ class NetworkPage(Box):
             say(self.ap_hint, "")
 
     def save_ap(self, *_args: Any) -> None:
+        if not self.ap_save.is_sensitive():
+            return
         ssid = self.ap_ssid.entry.get_text()
         password = self.ap_pass.get_text()
         band = self.ap_band_value
@@ -359,7 +376,7 @@ class NetworkPage(Box):
     def network_rows(self, n: dict[str, Any]) -> list[Gtk.Widget]:
         ssid = n["ssid"]
         if ssid == self.pending:
-            end = text("Connecting…", "net-status")
+            end = text("Connecting…", "ui-detail")
         elif n["active"]:
             end = check()
         else:
@@ -367,7 +384,7 @@ class NetworkPage(Box):
         needs_password = n["secure"] and not n["known"]
         menu = (lambda: self.toggle_options(ssid)) if n["known"] and not self.asking else None
         if menu and not n["active"] and ssid != self.pending:
-            more = icon_button("\U000F01D8", lambda *_: menu(), "net-more", tooltip="Options")  # nf-md-dots_horizontal
+            more = icon_button("\U000F01D8", lambda *_: menu(), "ui-more", tooltip="Options")  # nf-md-dots_horizontal
             end = Box(spacing=6, children=[end, more])
         if n["active"]:
             click, tooltip = menu and (lambda *_: menu()), "Options"
@@ -376,21 +393,24 @@ class NetworkPage(Box):
             tooltip = "Cancel" if ssid == self.asking else "Join"
         selected = n["active"] or ssid in (self.asking, self.open)
         rows: list[Gtk.Widget] = [list_row(
-            signal_icon(n["signal"]), ssid, end, classes=("default",) if selected else (), on_clicked=click, tooltip=tooltip,
-            icon_classes=("net-signal", *(("weak",) if n["signal"] < 40 else ())), on_menu=menu,
+            n["icon"], ssid, end, classes=("default",) if selected else (), on_clicked=click, tooltip=tooltip,
+            icon_classes=("net-signal", "weak") if n["weak"] else ("net-signal",), on_menu=menu,
         )]
+        self.wifi_rows[ssid] = rows[0]
         if ssid == self.open:
-            forget = button("Forget", None, "net-action")
+            forget = button("Forget", None)
             Confirm(forget, lambda: self.forget(ssid), prompt="Forget?")
             buttons = [forget]
             if n["active"]:
-                buttons.append(button("Disconnect", lambda *_: self.disconnect(), "net-action"))
-            rows.append(Box(spacing=8, style_classes=("net-options",), children=[Box(h_expand=True), *buttons]))
+                buttons.append(button("Disconnect", lambda *_: self.disconnect()))
+            rows.append(Box(spacing=8, style_classes=("ui-options",), children=[Box(h_expand=True), *buttons]))
         return rows
 
     def toggle_options(self, ssid: str) -> None:
         self.open = "" if self.open == ssid else ssid
         self.update(self.value)
+        if row := self.wifi_rows.get(ssid):
+            row.grab_focus()
 
     def disconnect(self) -> None:
         self.open = ""
@@ -407,9 +427,9 @@ class NetworkPage(Box):
     def wired_row(self, link: dict[str, str]) -> Button:
         device, connected = link["device"], link["state"] == "connected"
         if link["state"] == "unavailable":
-            return list_row("󰈀", "Ethernet", text("Cable unplugged", "net-status"), icon_classes=("net-signal",))
+            return list_row("󰈀", "Ethernet", text("Cable unplugged", "ui-detail"), icon_classes=("net-signal",))
         if device == self.pending:
-            end = text("Connecting…", "net-status")
+            end = text("Connecting…", "ui-detail")
         else:
             end = check(connected)
         return list_row(
@@ -423,12 +443,28 @@ class NetworkPage(Box):
         )
 
     def ask(self, ssid: str, hint: str = "") -> None:
+        previous = self.asking
         self.asking = ssid
+        self.open = ""
         self.entry.set_text("")
+        self.entry.get_accessible().set_name(f"Password for {ssid}" if ssid else "Password")
+        flag(self.password, "failed", bool(hint))
         self.set_hint(hint or (f"Enter the password for {ssid}" if ssid else ""), bool(hint))
         self.update(self.value)
         if ssid:
             self.entry.grab_focus()
+        elif previous and self.get_mapped():
+            self.wifi_rows.get(previous, self.switch).grab_focus()
+
+    def password_changed(self, *_: Any) -> None:
+        self.join_button.set_sensitive(bool(self.entry.get_text()))
+        flag(self.password, "failed", False)
+        if self.asking:
+            self.set_hint(f"Enter the password for {self.asking}")
+
+    def submit(self, *_: Any) -> None:
+        if self.join_button.is_sensitive():
+            self.join(self.asking, self.entry.get_text())
 
     def set_hint(self, message: str, error: bool = False) -> None:
         say(self.hint, message, error)
@@ -445,6 +481,7 @@ class NetworkPage(Box):
                 self.set_hint(f"Couldn't join {ssid}: {reason}" if reason else f"Couldn't join {ssid}", True)
 
         self.asking = ""
+        self.entry.set_text("")
         self.set_hint("")
         self.run(ssid, lambda done: connect_wifi(ssid, password, done), failed)
 

@@ -1,10 +1,11 @@
 /* Sound panel: sysmon's layout; the slider is a sysmon meter with a knob, the default device
    carries the only fill. Muted dims the numbers, it is not an alarm, so no red. */
-.sound-mute { color: @icon; font-size: 16px; min-width: 30px; min-height: 30px; border-radius: 999px; background-color: alpha(@fg, 0.08); transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sound-mute { color: @icon; min-width: 32px; min-height: 32px; border-radius: 999px; background-color: @card_hover; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sound-mute label { font-size: 17px; }
 .sound-mute:hover { background-color: alpha(@fg, 0.14); }
-.sound-mute:active { background-color: alpha(black, 0.25); }
+.sound-mute:active { background-color: @pressed; }
 .sound-mute.active { color: @bg; background-color: @fg; }
 .sound-mute.active:hover { background-color: white; }
-.sound-settings { color: @muted; font-size: 12px; padding: 6px 8px; margin: -8px -8px 0; border-radius: 8px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sound-settings { color: @muted; min-height: 30px; padding: 0 8px; margin: -4px -8px 0; border-radius: 10px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sound-settings:hover { color: @fg; background-color: alpha(@fg, 0.06); }
-.sound-settings:active { background-color: alpha(black, 0.25); }
+.sound-settings:active { background-color: @pressed; }

@@ -3,8 +3,8 @@
 Styled in styles/ui.css (.ui-*); module styles may override per panel.
 
 Components:
-    panel(*children)                     layout.py   panel root: vertical, spacing 20, .popup.ui-panel
-    page_kwargs()                        layout.py   the same layout for a Box subclass hosted in another panel, no glass
+    panel(*children)                     layout.py   panel root: vertical, spacing 20, .ui-panel
+    page_kwargs()                        layout.py   embedded page, spacing 16, no glass
     header(title, end=None)              layout.py   section kicker, optional widget on the right (switch, detail)
     section(kicker, detail, value,       layout.py   stat section: header, big value with meta values on its
             meta, *rows)                             baseline, then meters and detail rows (sysmon, Claude)
@@ -16,7 +16,7 @@ Components:
     row_list()                           rows.py     column that holds list_rows
     list_row(icon, label, end, ...)      rows.py     device/network row: icon, ellipsized title, end widget;
                                                      no on_clicked = insensitive, on_menu = right click
-    lift_inner(row)                      rows.py     keeps buttons inside a clickable row clickable
+    lift_inner(row)                      rows.py     mouse and keyboard access to nested buttons
     button(label, on_clicked, primary=)  buttons.py  dialog/form button; primary = accent fill
     icon_button(glyph, on_clicked, ...)  buttons.py  glyph button, focusable by default
     nav_button(glyph, on_clicked)        buttons.py  month arrow

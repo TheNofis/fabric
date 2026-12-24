@@ -35,7 +35,7 @@ CODE_FRESH = 3600  # the list offers a code's copy chip only while it can still 
 
 def empty(title: str, hint: str = "") -> Box:
     """Centred empty state of a page: what is (not) here, and what to do about it."""
-    return Box(orientation="v", spacing=4, style_classes=("msg-empty",), valign="center", v_expand=True,
+    return Box(orientation="v", spacing=4, style_classes=("msg-empty",), v_align="center", v_expand=True,
                children=[text(title, "msg-empty-title"), *([text(hint, "msg-empty-hint")] if hint else [])])
 
 
@@ -72,10 +72,10 @@ class MessagesWindow(FocusPopup):
         self.search.connect("activate", lambda *_: self.open_cursor())
         self.rows = Box(orientation="v", spacing=1, style_classes=("msg-rows",))
         Glider(self.rows, "msg-thumb", follow="selected")
-        self.list_scroll = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.rows, v_expand=True, propagate_height=False, style_classes=("msg-scroll",))
+        self.list_scroll = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.rows, v_expand=True, propagate_height=False, overlay_scroll=True, style_classes=("msg-scroll",))
         self.list_caption = text("", "msg-caption", "msg-inset", xalign=0)
         list_page = Box(orientation="v", spacing=12, style_classes=("msg-page",), children=[
-            Box(spacing=8, style_classes=("msg-inset",), children=[text("Messages", "msg-title", xalign=0), Box(h_expand=True), self.status, compose]),
+            Box(spacing=8, style_classes=("msg-inset",), children=[text("Messages", "ui-title", xalign=0), Box(h_expand=True), self.status, compose]),
             input_box(Box(spacing=8, children=[text("󰍉", "msg-field-icon"), search]), self.search, classes=("ui-input", "msg-inset")),
             self.list_scroll,
             self.list_caption,
@@ -88,12 +88,12 @@ class MessagesWindow(FocusPopup):
         self.head_detail = line("", "msg-head-detail")
         self.head_detail.set_no_show_all(True)
         self.transcript = Box(orientation="v", style_classes=("msg-transcript",))
-        self.thread_scroll = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.transcript, v_expand=True, propagate_height=False, style_classes=("msg-scroll",))
+        self.thread_scroll = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.transcript, v_expand=True, propagate_height=False, overlay_scroll=True, style_classes=("msg-scroll",))
         self.pinned = True  # follows the newest message until scrolled up
         adjustment = self.thread_scroll.get_vadjustment()
         adjustment.connect("changed", lambda a: self.pinned and a.set_value(a.get_upper() - a.get_page_size()))
         adjustment.connect("value-changed", lambda a: setattr(self, "pinned", a.get_value() >= a.get_upper() - a.get_page_size() - 24))
-        reply = HintEntry("", "msg-reply-entry")
+        reply = HintEntry("Message", "msg-reply-entry")
         self.reply, self.reply_hint = reply.entry, reply.hint
         self.reply.connect("changed", lambda *_: self.on_reply_typing())
         self.reply.connect("activate", lambda *_: self.send())
@@ -103,7 +103,7 @@ class MessagesWindow(FocusPopup):
         self.readonly.set_line_wrap(True)
         self.thread_caption = text("", "msg-caption", xalign=0)
         thread_page = Box(orientation="v", spacing=10, style_classes=("msg-page",), children=[
-            Box(spacing=10, style_classes=("msg-head", "msg-inset"), children=[back, self.head_avatar, Box(orientation="v", valign="center", h_expand=True, children=[self.head_name, self.head_detail])]),
+            Box(spacing=10, style_classes=("msg-head", "msg-inset"), children=[back, self.head_avatar, Box(orientation="v", v_align="center", h_expand=True, children=[self.head_name, self.head_detail])]),
             self.thread_scroll,
             Box(orientation="v", spacing=6, style_classes=("msg-inset",), children=[self.composer, self.readonly, self.thread_caption]),
         ])
@@ -220,6 +220,7 @@ class MessagesWindow(FocusPopup):
 
     def on_search(self) -> None:
         self.cursor = 0
+        self.list_scroll.get_vadjustment().set_value(0)
         self.render_list()
 
     def render_list(self) -> None:
@@ -279,9 +280,10 @@ class MessagesWindow(FocusPopup):
                          avatar(thread.name),
                          Box(orientation="v", spacing=2, h_expand=True, children=[
                              Box(spacing=8, children=[title, text(short_time(thread.time, today), "msg-time")]),
-                             Box(spacing=8, children=[preview, Box(valign="center", children=end)]),
+                             Box(spacing=8, children=[preview, Box(v_align="center", children=end)]),
                          ]),
                      ]))
+        row.get_accessible().set_name(title.get_text() + (f" · {thread.unread} unread" if thread.unread else ""))
         flag(row, "unread", thread.unread > 0)
         lift_inner(row)
         return cursor(row, "pointer")
@@ -291,11 +293,12 @@ class MessagesWindow(FocusPopup):
         row = Button(style_classes=("msg-row", "contact"), on_clicked=lambda *_: self.open_thread(address, shown, True),
                      child=Box(spacing=12, children=[
                          avatar(name),
-                         Box(orientation="v", valign="center", h_expand=True, children=[
+                         Box(orientation="v", v_align="center", h_expand=True, children=[
                              line(shown, "msg-name"),
                              *([line(phone(address[4:]), "msg-preview")] if name else [line("New message", "msg-preview")]),
                          ]),
                      ]))
+        row.get_accessible().set_name(f"Message {shown}")
         return cursor(row, "pointer")
 
     def mark_cursor(self) -> None:
@@ -360,11 +363,12 @@ class MessagesWindow(FocusPopup):
         """A one-time code in a text: click or Enter copies it."""
         chip = cursor(Button(style_classes=("msg-code",), child=Box(spacing=5, children=[text("󰆏"), text(code)]),
                              tooltip_text="Copy code", on_clicked=lambda *_: self.copy(code)), "pointer")
+        chip.get_accessible().set_name("Copy code")
         return chip
 
     def copy(self, code: str) -> None:
-        copy_text(code)
-        self.flash_caption(f"Copied {code}")
+        copy_text(code, sensitive=True)
+        self.flash_caption("Code copied")
 
     # one conversation
 
@@ -447,7 +451,7 @@ class MessagesWindow(FocusPopup):
 
     def meta(self, who: str, stamp: str, outgoing: bool, failed: bool = False, retry: dict[str, Any] | None = None) -> Box:
         """A run's first line: who and when on the left for them, just when on the right for you."""
-        parts: list[Gtk.Widget] = [*((text(who, "msg-who"),) if who else ()), text(stamp, "msg-stamp", *(("failed",) if failed else ()))]
+        parts: list[Gtk.Widget] = [*((line(who, "msg-who", chars=34),) if who else ()), text(stamp, "msg-stamp", *(("failed",) if failed else ()))]
         if failed and retry is not None:
             parts.append(icon_button("Retry", lambda *_: self.resend(retry), "msg-retry"))
         box = Box(spacing=8, style_classes=("msg-meta",), children=parts)
@@ -478,6 +482,7 @@ class MessagesWindow(FocusPopup):
         self.readonly.set_visible(not repliable)
         self.readonly.set_text("This sender doesn't take replies" if thread_id.startswith("sender:") else "Group conversations are read-only here")
         self.reply_hint.set_text(f"Message {name.split()[0] if name and name[0].isalpha() else 'this number'}")
+        self.reply.get_accessible().set_name(self.reply_hint.get_text())
         self.reply.set_sensitive(online or mock.ENABLED)
         if repliable:
             self.composer.show_all()

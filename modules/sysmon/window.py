@@ -17,7 +17,7 @@ from services import mock
 from services.system import SystemState, cpu_model
 from shared.constants import GIB, HOT
 from shared.ui import amount, big_value, detail_row, meter, panel, section, stat_value
-from shared.widgets import css, flag, text
+from shared.widgets import css, flag, line, text
 from shared.window import BarPanel
 
 HISTORY = 60  # seconds of CPU load in the graph, recorded while the panel is closed too
@@ -147,9 +147,11 @@ class SystemMonitorWindow(BarPanel):
         self.load = stat_value()
         self.graph = Graph(history)
         self.cores = Cores()
+        cpu_name = line(model, "ui-detail", chars=28, xalign=1)
+        cpu_name.set_tooltip_text(model)
         cpu = section(
             "CPU",
-            text(model, "ui-detail"),
+            cpu_name,
             self.cpu,
             [self.cpu_temp, self.freq, self.load],
             self.graph,
@@ -170,7 +172,7 @@ class SystemMonitorWindow(BarPanel):
             detail_row("Swap", self.swap, self.swap_meter),
         )
 
-        self.gpu_name = text("", "ui-detail")
+        self.gpu_name = line("", "ui-detail", chars=28, xalign=1)
         self.gpu = big_value()
         self.gpu_temp = stat_value()
         self.power = stat_value()
@@ -243,6 +245,7 @@ class SystemMonitorWindow(BarPanel):
             return
         self.gpu_section.show_all()
         self.gpu_name.set_text(str(value["name"]).removeprefix("NVIDIA "))
+        self.gpu_name.set_tooltip_text(self.gpu_name.get_text())
         load, temp, power = value.get("load"), value.get("temp"), value.get("power")
         self.gpu.set_markup(amount("–" if load is None else f"{load:.0f}", "%"))
         fill(load or 0, 100, self.gpu_meter)

@@ -23,7 +23,7 @@ from services.proc import capture, copy_text, run
 
 MAX_RESULTS = 7
 FREQUENT = 6  # rows on an empty query
-TERMINAL = "st"
+TERMINAL = "foot"
 BROWSER = "chromium"
 SEARCH_URL = "https://www.google.com/search?q="
 SITES_FILE = ROOT / "sites.toml"
@@ -205,7 +205,7 @@ class Site:
     def launch(self) -> None:
         if self.ssh:
             # key auth only; the terminal stays on ssh's error if the host is down
-            run(TERMINAL, "-t", f"ssh {self.name}", "-e", "sh", "-c", f'ssh {self.ssh} || read -r _')
+            run(TERMINAL, "-T", f"ssh {self.name}", "-e", "sh", "-c", f'ssh {self.ssh} || read -r _')
         else:
             run(BROWSER, self.url)
 

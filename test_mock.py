@@ -55,7 +55,7 @@ with patch("gi.repository.GLib.spawn_async", side_effect=AssertionError("system 
     run("systemctl", "poweroff")
     copy_text("demo")
     notify("Dayline", "Demo", "Body", actions={"a": "A"}, on_action=lambda _: None)
-    open_terminal("st", "Demo", "echo ok")
+    open_terminal("foot", "Demo", "echo ok")
     set_source_volume("50%")
     toggle_source_mute()
     set_default_device("sink", "headset")

@@ -9,42 +9,67 @@ from typing import Any, Callable
 from fabric.widgets.box import Box
 from fabric.widgets.button import Button
 from fabric.widgets.eventbox import EventBox
-from fabric.widgets.image import Image
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from modules.music.logic import local_art_path
 from services.monitors import Monitor
-from services.player import Player, clock
+from services.player import IDLE, Player, clock
 from shared.constants import POPUP_TOP
 from shared.ui import icon_button, meter
-from shared.widgets import cursor, flag, line, text
+from shared.widgets import cursor, flag, line, rounded, square, text
 from shared.window import Centered, PopupWindow
 
 
 DRIFT_US = 1_500_000  # a report this far off the extrapolated position is a seek, not latency
 
 
+class AlbumCover(Box):
+    """Local album art or the same note in both players."""
+
+    def __init__(self, side: int):
+        self.side = side
+        self.note = text("󰝚", "music-note")
+        self.note.set_hexpand(True)
+        self.art_key: tuple[str, float] | None = None
+        super().__init__(size=(side, side), v_align="center", children=[self.note])
+
+    def update(self, value: dict[str, Any]) -> None:
+        # update() runs on every player change; decode the cover only when it changes.
+        try:
+            art = local_art_path(str(value.get("art", "")))
+            key = (art, os.stat(art).st_mtime) if art else None
+        except (OSError, ValueError):
+            key = None
+        if key == self.art_key:
+            return
+        self.art_key = key
+        pixbuf = None
+        if key:
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(key[0], self.side * 2, self.side * 2, True)
+            except GLib.Error:
+                pass
+        self.children = [rounded(square(pixbuf, self.side)) if pixbuf else self.note]
+        self.show_all()
+
+
 class MusicWindow(PopupWindow):
     def __init__(self, monitor: Monitor, music: Player):
-        self.status = text("Stopped", "music-popup-kicker", xalign=0)
+        self.status = text("STOPPED", "ui-kicker", xalign=0)
         # line(): long titles ellipsize inside the fixed popup instead of widening the window
         self.track = line("No media player", "music-popup-title")
         self.artist = line("Start a player to see track details", "music-popup-artist")
         # which player the popup drives; click hands off to the next one (PC <-> iPhone)
-        self.source = cursor(Button(style_classes=("music-source",), tooltip_text="Switch player", visible=False), "pointer")
+        self.source_name = line("", chars=16)
+        self.source_name.set_hexpand(False)
+        self.source = cursor(Button(child=self.source_name, style_classes=("music-source",), visible=False), "pointer")
         self.source.set_no_show_all(True)  # update() owns its visibility
         self.play = cursor(Button(label="󰐊", style_classes=("music-button", "music-main", "music-control-icon")), "pointer")
-        self.progress = meter("thin", "music-progress", glide=False)
+        self.progress = meter("music-progress", glide=False)
+        self.progress.get_accessible().set_name("Playback position")
         self.elapsed = text("0:00", "music-time")
         self.duration = text("0:00", "music-time")
-        self.note = text("󰝚", "music-disc-icon")
-        self.note.set_hexpand(True)  # centre the glyph in the cover-sized disc
-        self.note.set_halign(Gtk.Align.CENTER)
-        self.note.set_valign(Gtk.Align.CENTER)
-        self.cover = Image(size=(64, 64), style_classes=("music-cover",), visible=False)
-        for art_widget in (self.note, self.cover):
-            art_widget.set_no_show_all(True)  # set_art() owns their visibility
-        self.art_key: tuple[str, float] | None = None
+        self.cover = AlbumCover(64)
         # the player reports the position on changes and every few seconds; between reports it is extrapolated per frame
         # (MPRIS: position advances at Rate while Playing), so the bar glides instead of stepping
         self.playhead: tuple[float, float] = (0.0, time.monotonic())  # (position µs, monotonic time)
@@ -55,6 +80,7 @@ class MusicWindow(PopupWindow):
             return lambda *_: action()
 
         self.play.connect("clicked", control(music.play_pause))
+        self.play.connect("map", lambda *_: self.play.grab_focus())  # Space should play, not close the popup
         # a click or drag on the progress bar seeks there
         seek_area = cursor(
             EventBox(events=("button-press", "button-release", "pointer-motion", "enter-notify", "leave-notify"), child=self.progress),
@@ -67,47 +93,34 @@ class MusicWindow(PopupWindow):
         seek_area.connect("motion-notify-event", lambda widget, event: bool(event.state & Gdk.ModifierType.BUTTON1_MASK) and (self.seek(music, event.x / max(widget.get_allocated_width(), 1)) or True))
         seek_area.set_tooltip_text("Click, drag or press ← / → to seek")
         self.source.connect("clicked", control(music.switch))
+        close = icon_button("󰅖", lambda *_: self.hide(), "music-close", tooltip="Close")
+        close.set_valign(Gtk.Align.CENTER)
+        self.controls = Box(spacing=10, h_align="center", style_classes=("music-controls",), children=[
+            icon_button("󰒮", lambda *_: music.previous(), "music-button", "music-control-icon", tooltip="Previous"),
+            self.play,
+            icon_button("󰒭", lambda *_: music.next(), "music-button", "music-control-icon", tooltip="Next"),
+        ])
+        for child in self.controls.get_children():
+            child.set_valign(Gtk.Align.CENTER)
+        self.timeline = Box(orientation="v", children=[
+            seek_area, Box(children=[self.elapsed, Box(h_expand=True), self.duration]),
+        ])
+        self.timeline.set_no_show_all(True)
+        self.controls.set_no_show_all(True)
         popup = Box(
             orientation="v",
-            spacing=14,
+            spacing=10,
             style_classes=("music-popup",),
             children=[
-                Box(
-                    spacing=14,
-                    style_classes=("music-popup-head",),
-                    children=[
-                        Box(style_classes=("music-disc",), children=[self.note, self.cover]),
-                        Box(
-                            orientation="v",
-                            spacing=2,
-                            h_expand=True,
-                            children=[Box(spacing=6, children=[self.status, self.source]), self.track, self.artist],
-                        ),
-                        icon_button("×", lambda *_: self.hide(), "music-close", tooltip="Close"),
-                    ],
-                ),
-                Box(
-                    spacing=8,
-                    h_align="center",
-                    style_classes=("music-controls",),
-                    children=[
-                        icon_button("󰒮", lambda *_: music.previous(), "music-button", "music-control-icon", tooltip="Previous"),
-                        self.play,
-                        icon_button("󰒭", lambda *_: music.next(), "music-button", "music-control-icon", tooltip="Next"),
-                    ],
-                ),
-                Box(
-                    orientation="v",
-                    spacing=6,
-                    style_classes=("music-track",),
-                    children=[
-                        seek_area,
-                        Box(
-                            style_classes=("music-track-times",),
-                            children=[self.elapsed, Box(h_expand=True), self.duration],
-                        ),
-                    ],
-                ),
+                Box(spacing=12, style_classes=("music-popup-head",), children=[
+                    self.cover,
+                    Box(orientation="v", spacing=3, h_expand=True, v_align="center", children=[
+                        Box(spacing=8, children=[self.status, self.source]), self.track, self.artist,
+                    ]),
+                    close,
+                ]),
+                self.controls,
+                self.timeline,
             ],
         )
         super().__init__(
@@ -127,10 +140,7 @@ class MusicWindow(PopupWindow):
         Centered.add(self)
 
     def _on_key_press(self, widget: Any, event: Gdk.EventKey) -> bool:
-        if event.keyval == Gdk.KEY_space and self.get_focus() is None:
-            self.music.play_pause()
-            return True
-        if event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+        if event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right) and self.timeline.get_visible():
             delta = -5_000_000 if event.keyval == Gdk.KEY_Left else 5_000_000
             self.seek(self.music, (self.position() + delta) / self.length)
             return True
@@ -139,19 +149,28 @@ class MusicWindow(PopupWindow):
     def update(self, value: dict[str, Any]) -> None:
         if not self.get_visible():
             return
+        players = int(value.get("players", 0))
+        if not players:
+            value = IDLE
+        self.controls.set_visible(players > 0)
         status = str(value.get("status", "Stopped"))
         self.status.set_text("NOW PLAYING" if status == "Playing" else status.upper())
         source = str(value.get("source", ""))
-        self.source.set_label(f"{'󰄜' if value.get('phone') else '󰍹'} {source}" + (" 󰓡" if int(value.get("players", 0)) > 1 else ""))
-        self.source.set_sensitive(int(value.get("players", 0)) > 1)
+        self.source_name.set_text(f"{'󰄜' if value.get('phone') else '󰍹'} {source}" + (" 󰓡" if players > 1 else ""))
+        self.source.set_tooltip_text(f"Switch player · {source}" if players > 1 else source)
+        self.source.get_accessible().set_name(self.source.get_tooltip_text() or "Player")
+        self.source.set_sensitive(players > 1)
         self.source.set_visible(bool(source))
         self.track.set_text(str(value.get("title", "Unknown track")))
         self.track.set_tooltip_text(self.track.get_text())
         self.artist.set_text(str(value.get("artist", "Unknown artist")))
-        self.set_art(local_art_path(str(value.get("art", ""))))
+        self.artist.set_tooltip_text(self.artist.get_text())
+        self.cover.update(value)
         self.play.get_accessible().set_name("Pause" if status == "Playing" else "Play")
+        self.play.set_tooltip_text(self.play.get_accessible().get_name())
         self.play.set_label("󰏤" if status == "Playing" else "󰐊")
         self.length = max(int(value.get("length", 1)), 1)
+        self.timeline.set_visible(self.length > 1)
         self.duration.set_text(str(value.get("duration", "0:00")))
         position, track_key, playing = int(value.get("position", 0)), f"{source}\0{self.track.get_text()}", status == "Playing"
         # re-anchor on a track/state change or a real seek; small differences are latency,
@@ -190,23 +209,3 @@ class MusicWindow(PopupWindow):
         if self.ticker:
             self.remove_tick_callback(self.ticker)
             self.ticker = 0
-
-    def set_art(self, art: str | None) -> None:
-        # update() runs on every player change; decode the cover only when it changes.
-        try:
-            key = (art, os.stat(art).st_mtime) if art else None
-        except OSError:
-            key = None
-        if key == self.art_key:
-            return
-        self.art_key = key
-        pixbuf = None
-        if key:
-            try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(art, 64, 64, True)
-            except GLib.Error:
-                pass
-        if pixbuf:
-            self.cover.set_from_pixbuf(pixbuf)
-        self.cover.set_visible(pixbuf is not None)
-        self.note.set_visible(pixbuf is None)

@@ -19,7 +19,7 @@ from gi.repository import Gtk
 from services.state import State
 from services.tether import Tether, link
 from shared.ui import big_value, detail_row, header, meter, page_kwargs, stat_value, switch
-from shared.widgets import battery_level, flag, line, say, text
+from shared.widgets import battery_level, flag, line, say, text, wrapped
 
 STATE = {"connected": "Connected", "connecting": "Connecting…", "off": "Off", "away": "Unavailable"}
 DETAIL = {
@@ -40,7 +40,7 @@ class PhonePage(Box):
         self.refused = False  # the last join failed at Bluetooth: the phone isn't sharing
 
         self.state = big_value()
-        self.detail = text("", "ui-detail", xalign=0)
+        self.detail = wrapped("", "ui-detail", chars=30)
         self.switch = switch(self.on_switch)
         self.switch.get_accessible().set_name("iPhone connection")
         self.charge = stat_value()
@@ -49,7 +49,7 @@ class PhonePage(Box):
 
         self.net_switch = switch(self.on_internet)
         self.net_switch.get_accessible().set_name("iPhone internet sharing")
-        self.net_detail = text("", "ui-detail", xalign=0)
+        self.net_detail = wrapped("", "ui-hint", chars=36)
         self.internet = Box(orientation="v", spacing=6, children=[header("Internet", self.net_switch), self.net_detail])
 
         # now playing: a disc lit while the phone's audio plays here, the track, where it stands
@@ -57,7 +57,7 @@ class PhonePage(Box):
         self.track = line("", "phone-track")  # line(): the page, not the track name, sets the width
         self.source = line("", "phone-source")
         self.playing = text("", "phone-playing")
-        self.codec = text("", "ui-detail")
+        self.codec = line("", "ui-detail", xalign=1)
         self.audio = Box(orientation="v", spacing=8, children=[
             header("Audio", self.codec),
             Box(spacing=10, children=[self.disc, Box(orientation="v", v_align="center", h_expand=True, children=[self.track, self.source]), self.playing]),
@@ -69,7 +69,10 @@ class PhonePage(Box):
             self.marks[field] = text("", "phone-mark")
             rows.append(Box(spacing=10, style_classes=("phone-row",), children=[
                 text(icon, "phone-row-icon"), text(title, "phone-row-title", xalign=0), Box(h_expand=True), self.marks[field]]))
-        self.shares = Box(orientation="v", spacing=6, children=[header("Shared"), Box(orientation="v", spacing=2, style_classes=("phone-rows",), children=rows)])
+        self.share_hint = wrapped("", "ui-hint", chars=36)
+        self.shares = Box(orientation="v", spacing=6, children=[
+            header("Shared"), Box(orientation="v", spacing=2, style_classes=("phone-rows",), children=rows), self.share_hint,
+        ])
         for widget in (self.battery, self.internet, self.audio, self.shares):
             widget.set_no_show_all(True)
 
@@ -114,15 +117,20 @@ class PhonePage(Box):
         enabled = bool(value.get("enabled"))
         profiles = (value.get("profiles") or {}) if enabled else {}
         unread = sum(thread.unread for thread in value.get("threads", []))
-        for _icon, _title, field in PROFILES:
+        reasons = []
+        for _icon, title, field in PROFILES:
             ready = bool(profiles.get(field))
             mark = self.marks[field]
             mark.set_text(f"{unread} unread" if ready and field == "map_open" and unread else "󰄬" if ready else "Waiting" if enabled else "Off")
             flag(mark, "ready", ready)
             flag(mark, "count", ready and field == "map_open" and bool(unread))
-            # why it is still waiting, in tetherd's own words: a diagnosis, so on hover, not on the page
+            mark.get_accessible().set_name(f"{title} ready" if ready else mark.get_text())
             reason = profiles.get("ancs_reason" if field == "ancs_ready" else "profile_reason") or profiles.get("link_reason")
-            mark.get_parent().set_tooltip_text(str(reason).removeprefix("Connected. ") if enabled and not ready and reason else None)
+            detail = str(reason).removeprefix("Connected. ") if enabled and not ready and reason else ""
+            if detail and detail not in reasons:
+                reasons.append(detail)
+            mark.get_accessible().set_description(detail)
+        say(self.share_hint, "\n".join(reasons))
         self.shares.set_visible(connected)
 
     def on_route(self, value: dict[str, Any]) -> None:
@@ -175,7 +183,7 @@ class PhonePage(Box):
         flag(self.playing, "live", streaming)
         flag(self.disc, "live", streaming)
         self.codec.set_text(value.get("codec", "") if audio else "")
-        self.audio.set_tooltip_text(f"{player['title']} — {player['artist']}" if player and player["artist"] else None)
+        self.audio.set_tooltip_text("\n".join(filter(None, (self.track.get_text(), self.source.get_text()))))
 
     def on_switch(self, _switch: Gtk.Switch, active: bool) -> bool:
         self.tether.set_enabled(active)

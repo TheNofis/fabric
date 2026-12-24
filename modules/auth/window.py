@@ -20,6 +20,8 @@ from shared.ui import button, icon_button, password_entry, password_field
 from shared.widgets import cursor, flag, say, text, wrapped
 from shared.window import Centered, PopupScroll, PopupWindow, focused_monitor
 
+SCROLL_INSET = CONTENT_GAP + 16  # leave the rounded .auth corners outside the viewport
+
 
 def _password_entry(on_activate: Any, *extra: Gtk.Widget) -> tuple[Entry, Gtk.Widget]:
     entry = password_entry(on_activate)
@@ -35,42 +37,50 @@ class AuthWindow(PopupWindow):
         self.agent: Any = None
         self.failure, self.busy, self.caps, self.layout = "", False, False, "US"
         self.revealed = False
-        self.title = wrapped("", "auth-title", chars=36, xalign=0.5)
-        self.message = wrapped("", "auth-message", chars=40, xalign=0.5)
+        self.title = wrapped("", "auth-title", chars=30, xalign=0.5)
+        self.title.set_justify(Gtk.Justification.CENTER)
+        self.message = wrapped("", "auth-message", chars=44, xalign=0.5)
         self.message.set_justify(Gtk.Justification.CENTER)
-        self.label = wrapped("", "auth-label", chars=40, xalign=0.5)
-        for label in (self.message, self.label):
+        self.label = wrapped("", "auth-label", chars=40)
+        self.repeat_label = text("Confirm password", "auth-label", xalign=0)
+        for label in (self.message, self.label, self.repeat_label):
             label.set_no_show_all(True)
         self.layout_badge = text("US", "auth-layout")
+        self.layout_badge.set_valign(Gtk.Align.CENTER)
         self.reveal_button = icon_button("\U000F0208", self._toggle_reveal, "auth-reveal", tooltip="Show password")  # nf-md-eye
-        self.entry, self.input = _password_entry(self._submit, self.layout_badge, self.reveal_button)
+        self.entry, self.input = _password_entry(self._next, self.layout_badge, self.reveal_button)
         self.repeat, self.repeat_input = _password_entry(self._submit)  # new keyring: type it twice
+        self.repeat.connect("changed", self._repeat_changed)
         self.choice = cursor(Gtk.CheckButton(), "pointer")
+        self.choice_label = wrapped("", "ui-detail", chars=36)
+        self.choice.add(self.choice_label)
         self.choice.get_style_context().add_class("auth-check")
         self.choice.set_no_show_all(True)
-        self.hint = wrapped("", "auth-hint", chars=40, xalign=0.5)
+        self.hint = wrapped("", "ui-hint", chars=40)
         self.hint.set_no_show_all(True)
         self.cancel_button = button("Cancel", lambda *_: self.hide())
         self.ok_button = button("Authenticate", lambda *_: self._submit(), primary=True)
         panel = Box(
             orientation="v",
             spacing=10,
-            style_classes=("auth",),
+            style_classes=("auth-form",),
             children=[
                 text("\U000F0483", "auth-icon"),  # nf-md-shield_lock
                 self.title,
                 self.message,
                 self.label,
                 self.input,
+                self.repeat_label,
                 self.repeat_input,
-                self.choice,
                 self.hint,
+                self.choice,
                 Box(spacing=8, h_align="end", children=[self.cancel_button, self.ok_button]),
             ],
         )
         # dismissible: takes the keyboard while open; Esc cancels
-        self.scroll = PopupScroll(panel, monitor.height - 2 * CONTENT_GAP)
-        super().__init__(monitor, title="fabric-auth", dismissible=True, anchor="", size=(400, -1), child=self.scroll)
+        self.scroll = PopupScroll(panel, monitor.height - 2 * SCROLL_INSET)
+        frame = Box(orientation="v", style_classes=("auth",), children=[self.scroll])
+        super().__init__(monitor, title="fabric-auth", dismissible=True, anchor="", child=frame)
         Centered.also_dim(self)
         keyboard.subscribe(self._on_keyboard)
         self.connect("map-event", lambda *_: self._focus())
@@ -103,13 +113,15 @@ class AuthWindow(PopupWindow):
     def open(self, title: str, message: str) -> None:
         if target := focused_monitor():
             self.move_to_monitor(target)
-            self.scroll.set_max_content_height(target.height - 2 * CONTENT_GAP)
+            self.scroll.set_max_content_height(target.height - 2 * SCROLL_INSET)
+        self.scroll.get_vadjustment().set_value(0)
         self.title.set_text(title)
         self.message.set_text(message)
         self.message.set_visible(bool(message))
         self.failure = ""
         self._set_busy(False)
         flag(self.input, "failed", False)
+        flag(self.repeat_input, "failed", False)
         self.show_all()
 
     def prompt(self, label: str, echo: bool = False, password: bool = True, repeat: bool = False,
@@ -119,6 +131,7 @@ class AuthWindow(PopupWindow):
         self.label.set_text(label)
         self.label.set_visible(bool(label))
         self.input.set_visible(password)
+        self.repeat_label.set_visible(password and repeat)
         self.repeat_input.set_visible(password and repeat)
         self.revealed = echo
         self.entry.set_visibility(echo)
@@ -128,7 +141,8 @@ class AuthWindow(PopupWindow):
         self.reveal_button.set_tooltip_text("Show password")
         for entry in (self.entry, self.repeat):
             entry.set_text("")
-        self.choice.set_label(choice)
+        self.choice_label.set_text(choice)
+        self.choice.get_accessible().set_name(choice)
         self.choice.set_active(chosen)
         self.choice.set_visible(bool(choice))
         self.ok_button.set_label(ok)
@@ -162,16 +176,33 @@ class AuthWindow(PopupWindow):
                 parts.append("Caps Lock is on")
         say(self.hint, " · ".join(parts), bool(self.failure) and not self.busy)
 
+    def _next(self) -> None:
+        if self.repeat_input.get_visible() and not self.repeat.get_text():
+            self.repeat.grab_focus()
+        else:
+            self._submit()
+
+    def _repeat_changed(self, *_: Any) -> None:
+        if self.repeat_input.get_style_context().has_class("failed"):
+            self.failure = ""
+            flag(self.repeat_input, "failed", False)
+            self._update_hint()
+
     def _submit(self) -> None:
         if not self.ok_button.get_sensitive() or self.agent is None:
             return
         password = self.entry.get_text()
         if self.repeat_input.get_visible() and password != self.repeat.get_text():
-            self.error("Passwords do not match")
+            self.failure = "Passwords do not match"
+            self._update_hint()
+            flag(self.input, "failed", False)
+            flag(self.repeat_input, "failed", True)
+            self.repeat.grab_focus()
             return
         self.failure = ""
         self._set_busy(True)
         flag(self.input, "failed", False)
+        flag(self.repeat_input, "failed", False)
         self.agent.respond(password, self.choice.get_active())
         for entry in (self.entry, self.repeat):
             entry.set_text("")

@@ -10,8 +10,9 @@ from fabric.widgets.button import Button
 from fabric.widgets.centerbox import CenterBox
 from fabric.widgets.eventbox import EventBox
 from fabric.widgets.image import Image
+from fabric.widgets.scrolledwindow import ScrolledWindow
 from fabric.system_tray.widgets import get_tray_watcher
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from modules.bar.workspaces import focus
 from services import mock
@@ -32,7 +33,11 @@ class WorkspacesView(EventBox):
         self.shown: list[dict[str, Any]] | None = None
         # buttons sit in a bare box inside the island: the focused thumb is painted under them
         self.buttons = Box(spacing=2)
-        self.row = Box(style_classes=("island", "workspaces"), children=[self.buttons])
+        self.scroll = ScrolledWindow(child=self.buttons, h_scrollbar_policy="external", v_scrollbar_policy="never")
+        self.scroll.get_child().set_hscroll_policy(Gtk.ScrollablePolicy.NATURAL)
+        self.scroll.set_can_focus(False)
+        self.scroll.connect_after("size-allocate", self.reveal_focused)
+        self.row = Box(style_classes=("island", "workspaces"), children=[self.scroll])
         Glider(self.buttons, "ws-thumb", follow="focused")
         super().__init__(
             events="scroll",
@@ -54,20 +59,34 @@ class WorkspacesView(EventBox):
             classes = ["ws"]
             classes += [name for name in ("focused", "visible", "urgent") if workspace.get(name)]
             name = str(workspace.get("name", ""))
-            buttons.append(
-                cursor(Button(
-                    label=name,
-                    style_classes=classes,
-                    on_clicked=lambda _button, workspace_id=workspace["id"]: focus(workspace_id),
-                ), "pointer")
-            )
+            label = text(name)
+            label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            label.set_max_width_chars(10)
+            button = cursor(Button(
+                child=label, style_classes=classes,
+                on_clicked=lambda _button, workspace_id=workspace["id"]: focus(workspace_id),
+            ))
+            button.get_accessible().set_name(f"Workspace {name}")
+            if not name.isdigit():
+                flag(button, "named", True)
+                button.set_tooltip_text(name)
+            buttons.append(button)
         self.buttons.children = buttons
         self.row.show_all()
+
+    def reveal_focused(self, scroll: Gtk.ScrolledWindow, _rect: Gdk.Rectangle) -> None:
+        # A tray icon or a hover label can shrink the viewport without resizing any button.
+        for button in self.buttons.get_children():
+            if button.get_style_context().has_class("focused"):
+                rect = button.get_allocation()
+                scroll.get_hadjustment().clamp_page(rect.x, rect.x + rect.width)
+                break
 
     @staticmethod
     def on_scroll(_widget: Gtk.Widget, event: Gdk.EventScroll) -> bool:
         focus("m-1" if scroll_up(event) else "m+1")
         return True
+
 
 class Tray(Box):
     """StatusNotifierItem tray on Fabric's watcher. Passive items stay hidden (the spec allows it),
@@ -79,7 +98,9 @@ class Tray(Box):
         self.buttons: dict[str, Button] = {}
         if mock.ENABLED:
             for glyph, title in (("󰊤", "GitHub"), ("󰋋", "Studio Headset"), ("󰄗", "Clipboard")):
-                self.add(cursor(Button(child=text(glyph, "icon"), style_classes=("bar-button", "tray-item"), tooltip_text=title), "pointer"))
+                button = Button(child=text(glyph, "icon"), style_classes=("bar-button", "tray-item"), tooltip_text=title)
+                button.get_accessible().set_name(title)
+                self.add(cursor(button))
             self.show_all()
             return
         self.watcher = get_tray_watcher()
@@ -94,6 +115,10 @@ class Tray(Box):
         # an app that quit before Fabric got its proxy never sends the name-owner change: a dead, blank slot
         if item is None or key in self.buttons or (proxy is not None and not proxy.get_name_owner()):
             return
+        # Dbusmenu needs an accelerator group before it receives the first shortcuts.
+        menu = item.menu if item.menu_object_path else None
+        if menu is not None and menu.get_client().get_accel_group() is None:
+            menu.get_client().set_accel_group(Gtk.AccelGroup())
         image = Image()
         image.show()
         button = cursor(Button(child=image, style_classes=("bar-button", "tray-item")), "pointer")
@@ -103,7 +128,7 @@ class Tray(Box):
 
         def update(*_: Any) -> None:
             try:
-                pixbuf = item.get_preferred_icon_pixbuf(16, "hyper")
+                pixbuf = item.get_preferred_icon_pixbuf(20, "hyper")
             except GLib.Error:
                 pixbuf = None
             if pixbuf is None:
@@ -111,6 +136,7 @@ class Tray(Box):
             else:
                 image.set_from_pixbuf(pixbuf)
             button.set_tooltip_text(item.tooltip.title or item.title or None)
+            button.get_accessible().set_name(button.get_tooltip_text() or "Tray menu")
             button.set_visible(item.status != "Passive")
             self.set_visible(any(other.get_visible() for other in self.buttons.values()))
 
@@ -191,7 +217,7 @@ class Bar(MonitorWindow):
         ), "pointer")
 
         cpu_group = cursor(Button(
-            child=Box(spacing=18, children=[temp_stat, stat("󰓅", cpu)]),
+            child=Box(spacing=10 if compact else 18, children=[temp_stat, stat("󰓅", cpu)]),
             style_classes=("bar-slot",),
             tooltip_text="System Monitor",
             on_clicked=lambda widget: sysmon.toggle_at(widget),
@@ -204,7 +230,8 @@ class Bar(MonitorWindow):
         left = island(stats, claude, clock_widget)
 
         layout = text("US", "value")
-        caps = text("caps", "caps")
+        caps = text("⇪" if compact else "CAPS", "caps")
+        caps.set_tooltip_text("Caps Lock")
         caps.set_no_show_all(True)
 
         # network, volume and Focus as three state glyphs; their values and sliders live in the control center
@@ -218,7 +245,7 @@ class Bar(MonitorWindow):
         phone_icon = text("󰄜", "icon")
         phone_icon.set_no_show_all(True)
         cluster = cursor(Button(
-            child=Box(spacing=10, children=[mirror_glyph, phone_icon, net_icon, volume_icon_label, bell_label]),
+            child=Box(spacing=7 if compact else 10, children=[mirror_glyph, phone_icon, net_icon, volume_icon_label, bell_label]),
             style_classes=("bar-button", "cc-slot"),
             tooltip_text="Control Center (Super+S) · Scroll: volume · Middle-click: mute",
             on_clicked=lambda button: control.toggle_at(button),
@@ -249,9 +276,10 @@ class Bar(MonitorWindow):
         )
         if compact:
             flag(content, "compact", True)
-            left.set_spacing(12)
+            workspaces_view.buttons.set_spacing(0)
+            left.set_spacing(10)
             right.set_spacing(10)
-            stats.set_spacing(12)
+            stats.set_spacing(10)
         super().__init__(
             monitor,
             title=f"fabric-bar-{monitor.name}",
@@ -267,9 +295,11 @@ class Bar(MonitorWindow):
             temp.set_text(f"{value['temp']:.0f}°")
             flag(temp_stat, "alert", value["temp"] >= HOT)
             cpu.set_text(f"{value['cpu']:.0f}%")
+            cpu_group.get_accessible().set_name(f"System Monitor · CPU {cpu.get_text()} · {temp.get_text()}")
             used.set_text(f"{value['used'] / GIB:.1f}G")
             total.set_text(f"of {value['total'] / GIB:.0f}G")
             memory_btn.set_tooltip_text(f"System Monitor · {used.get_text()} {total.get_text()}")
+            memory_btn.get_accessible().set_name(f"System Monitor · Memory {used.get_text()} {total.get_text()}")
 
         def update_audio(value: dict[str, Any]) -> None:
             muted, volume = bool(value.get("muted")), int(value.get("vol", 0))
@@ -319,6 +349,7 @@ class Bar(MonitorWindow):
             date.set_text(now.strftime("%a %d %b"))
             time.set_text(now.strftime("%H:%M"))
             clock_widget.set_tooltip_text(now.strftime("Calendar · %A %d %B"))
+            clock_widget.get_accessible().set_name(now.strftime("Calendar · %A %d %B · %H:%M"))
 
         clock.subscribe(update_clock)
         system.subscribe(update_system)

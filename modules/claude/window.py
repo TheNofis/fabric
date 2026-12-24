@@ -15,7 +15,7 @@ from services.monitors import Monitor
 from services.state import State
 from services.system import ClockState
 from shared.ui import amount, big_value, detail_row, header, meter, panel, section, stat_value
-from shared.widgets import css, cursor, flag, hover_reveal, slide, stat, text
+from shared.widgets import css, cursor, flag, hover_reveal, slide, stat, text, wrapped
 from shared.window import BarPanel
 
 SESSION = 5 * 3600
@@ -88,6 +88,7 @@ def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> 
         pct.set_text(f"{percent}%")
         left.set_text(f"{duration(remaining)} left" if remaining else "reset")
         button.set_tooltip_text(f"Claude Usage · {left.get_text()}")
+        button.get_accessible().set_name(f"Claude Usage · {pct.get_text()} · {left.get_text()}")
         paint(slot_stat, level(session, percent))
         paint(gauge, level(session, percent))
 
@@ -104,10 +105,12 @@ class ClaudeWindow(BarPanel):
         for key, title, span, length in (("session", "Session", "5-hour window", SESSION), ("week", "Week", "7-day window", WEEK)):
             big, resets, left, gauge = big_value(), stat_value(), stat_value(), PaceMeter()
             box = section(title, text(span, "ui-detail"), big, [left], gauge, detail_row("Resets", resets))
+            box.set_no_show_all(True)
             self.windows.append((key, length, box, big, resets, left, gauge))
             sections.append(box)
         self.sources = Box(orientation="v", spacing=6)
-        self.status = text("", "ui-detail", xalign=0)
+        self.sources.set_no_show_all(True)
+        self.status = wrapped("", "ui-detail", chars=36)
         super().__init__(monitor, "claude", panel(*sections, self.sources, self.status))
         self.connect("show", lambda *_: self.update())
         usage.subscribe(lambda _value: self.update())
@@ -142,7 +145,6 @@ class ClaudeWindow(BarPanel):
             rows.append(detail_row(name, stat_value(f"{share}%"), bar))
         self.sources.children = [header("Week by source"), *rows] if rows else []
         self.sources.set_visible(bool(rows))
-        self.sources.show_all()
 
         plan = PLANS.get(value.get("plan", ""), "Claude")
         at = datetime.fromtimestamp(value["at"]).strftime("%H:%M") if value.get("at") else ""

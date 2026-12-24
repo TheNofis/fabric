@@ -1,7 +1,8 @@
-"""Monitor discovery over Hyprland IPC."""
+"""Monitor discovery over Hyprland IPC or GDK on driftwm."""
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from services import hyprland
@@ -25,6 +26,17 @@ def hyprland_monitors(value: list[dict]) -> list[Monitor]:
 
 
 def read_monitors() -> list[Monitor]:
+    if "driftwm" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"):
+        from gi.repository import Gdk
+
+        display = Gdk.Display.get_default()
+        monitors = []
+        for index in range(display.get_n_monitors() if display is not None else 0):
+            output = display.get_monitor(index)
+            rect = output.get_geometry()
+            name = f"{output.get_model() or 'output'}-{index}"
+            monitors.append(Monitor(name, rect.width, rect.height, rect.x, rect.y))
+        return monitors
     return hyprland_monitors(hyprland.query("monitors") or [])
 
 
