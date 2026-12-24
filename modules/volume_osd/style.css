@@ -9,6 +9,7 @@
 .volume-osd-percent.warn { color: @warning; }
 .volume-osd-label { color: @fg; font-size: 13px; font-weight: 600; }
 .volume-osd-label.dim { color: @muted; }
+.volume-osd-meter trough, .volume-osd-meter progress { min-height: 10px; border-radius: 5px; }
 .volume-osd-meter.dim progress { background-color: alpha(@fg, 0.30); }
 /* Keep the thumb concentric with the 22px glass at a 6px inset. */
 .layout-osd-row { margin: -4px -8px; }

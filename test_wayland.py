@@ -102,6 +102,17 @@ with patch("services.hyprland.request") as request:
     assert [args[0][0] for args in request.call_args_list] == [
         f"dispatch hl.dsp.focus({{ workspace = {target} }})" for target in ("1", "10", '"m-1"', '"m+1"')
     ], request.call_args_list
+# The wallpaper's hue has to win over style.css, which Fabric loads at USER priority
+from shared.accent import stylesheet
+probe = Gtk.Label()
+app_css, wall_css = Gtk.CssProvider(), shell.accent.provider
+app_css.load_from_path(str(ROOT / "style.css"))
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), app_css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+before = probe.get_style_context().lookup_color("focus")[1].to_string()
+wall_css.load_from_data(stylesheet(0.35).encode())
+assert probe.get_style_context().lookup_color("focus")[1].to_string() != before
+wall_css.load_from_data(b"")
+Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), app_css)
 provider = Gtk.CssProvider()
 provider.connect("parsing-error", lambda _p, _sec, err: err.code != Gtk.CssProviderError.DEPRECATED and css_errors.append(err.message))
 provider.load_from_path(str(ROOT / "style.css"))
@@ -237,6 +248,19 @@ def check_glass(widget, alpha=panel_alpha):
 check_glass(cc.get_child())
 check_glass(view.row, bar_alpha)
 check_glass(auth_win.get_child())
+# The tall sliders: the fill's edge is where the pointer grabs, up is more, and a label on the fill turns dark
+tall = cc.sound.scale
+tall.on_change = None
+for value in (0, 75, 150):
+    tall.sync(value)
+    tall.size_allocate(tall.get_allocation())  # GTK moves the knob on the next layout
+    start, _end = tall.get_slider_range()
+    assert abs(start - tall.get_allocated_height() * (1 - tall.level(value))) <= 2, (value, start, tall.get_allocated_height())
+assert "over" in cc.sound.value.get_style_context().list_classes()
+tall.sync(75)
+assert "over" not in cc.sound.value.get_style_context().list_classes()
+tall.emit("move-slider", Gtk.ScrollType.STEP_UP)
+assert tall.get_value() > 75
 cc.network.grab_focus()
 assert cc.network.child_focus(Gtk.DirectionType.TAB_FORWARD) and cc.get_focus() == cc.net_glyph.get_parent()
 with patch.object(cc, "ssid", "Ethernet connection 1"), patch.object(cc, "route", {"iface": "enp3s0", "kind": "Ethernet"}):
@@ -318,7 +342,7 @@ with tempfile.NamedTemporaryFile(suffix=".png") as art:
     cairo.ImageSurface(cairo.FORMAT_ARGB32, 120, 45).write_to_png(art.name)
     player.emit({**player.value, "art": art.name})
     image, = cc.music.cover.get_children()
-    assert isinstance(image, Gtk.Image) and image.get_preferred_width()[0] == 40
+    assert isinstance(image, Gtk.Image) and image.get_preferred_width()[0] == cc.music.cover.side
     player.emit({**player.value, "status": "Playing"})
     assert cc.music.cover.get_children() == [image]
 player.emit({**player.value, "status": "Paused"})

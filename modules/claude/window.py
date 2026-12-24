@@ -14,8 +14,8 @@ from modules.claude.logic import current, duration, level, pace, reset_at
 from services.monitors import Monitor
 from services.state import State
 from services.system import ClockState
-from shared.ui import amount, big_value, detail_row, header, meter, panel, section, stat_value
-from shared.widgets import css, cursor, flag, hover_reveal, slide, stat, text, wrapped
+from shared.ui import Ring, amount, detail_row, header, meter, panel, ring_stat, stat_value
+from shared.widgets import cursor, flag, hover_reveal, slide, stat, text, wrapped
 from shared.window import BarPanel
 
 SESSION = 5 * 3600
@@ -27,35 +27,6 @@ PLANS = {"pro": "Pro", "max": "Max", "team": "Team", "enterprise": "Enterprise"}
 def paint(widget: Gtk.Widget, state: str) -> None:
     flag(widget, "warn", state == "warn")
     flag(widget, "alert", state == "alert")
-
-
-class PaceMeter(Gtk.Overlay):
-    """meter() with an even-pace tick: where usage would be if spent evenly over the window,
-    so a fill past the tick runs out before the reset."""
-
-    def __init__(self):
-        super().__init__()
-        self.pace = 0.0
-        self.bar = meter()
-        self.tick = css(Gtk.Box(), "claude-pace")
-        self.tick.set_no_show_all(True)  # set() owns its visibility
-        self.add(self.bar)
-        self.add_overlay(self.tick)
-        self.set_size_request(-1, 12)  # the tick overhangs the 4px bar
-        self.connect("get-child-position", self.place)
-        self.show_all()
-
-    def set(self, fraction: float, pace: float) -> None:
-        self.bar.set_fraction(min(max(fraction, 0.0), 1.0))
-        self.pace = min(max(pace, 0.0), 1.0)
-        self.tick.set_visible(bool(self.pace))
-        self.queue_resize()
-
-    def place(self, _overlay: Gtk.Overlay, _tick: Gtk.Widget, rect: Any) -> bool:
-        width = self.get_allocated_width()
-        rect.x, rect.y = round(min(max(width * self.pace, 1), width - 1)) - 1, 0
-        rect.width, rect.height = 2, self.get_allocated_height()
-        return True
 
 
 def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> EventBox:
@@ -101,17 +72,20 @@ class ClaudeWindow(BarPanel):
     def __init__(self, monitor: Monitor, usage: State, clock: ClockState):
         self.usage, self.clock = usage, clock
         self.windows: list[tuple[Any, ...]] = []
-        sections = []
-        for key, title, span, length in (("session", "Session", "5-hour window", SESSION), ("week", "Week", "7-day window", WEEK)):
-            big, resets, left, gauge = big_value(), stat_value(), stat_value(), PaceMeter()
-            box = section(title, text(span, "ui-detail"), big, [left], gauge, detail_row("Resets", resets))
+        rings = Box(spacing=12, children=[])
+        rings.set_homogeneous(True)
+        for key, title, length in (("session", "5-hour session", SESSION), ("week", "Week", WEEK)):
+            # the tick on the ring is even pace: an arc past it runs out before the reset
+            big, resets, left = text("", "ui-big"), text("", "ui-ring-detail"), text("", "ui-ring-detail")
+            gauge = Ring(128, big)
+            box = ring_stat(title, gauge, left, resets)
             box.set_no_show_all(True)
             self.windows.append((key, length, box, big, resets, left, gauge))
-            sections.append(box)
+            rings.add(box)
         self.sources = Box(orientation="v", spacing=6)
         self.sources.set_no_show_all(True)
         self.status = wrapped("", "ui-detail", chars=36)
-        super().__init__(monitor, "claude", panel(*sections, self.sources, self.status))
+        super().__init__(monitor, "claude", panel(rings, self.sources, self.status))
         self.connect("show", lambda *_: self.update())
         usage.subscribe(lambda _value: self.update())
         clock.subscribe(lambda _now: self.update())
@@ -125,14 +99,17 @@ class ClaudeWindow(BarPanel):
             box.set_visible(bool(limit))
             if not limit:
                 continue
+            box.set_no_show_all(False)
+            box.show_all()
             pct, remaining = current(limit, now.timestamp())
             state = level(limit, pct)
             big.set_markup(amount(pct, "%"))
             paint(big, state)
-            paint(gauge.bar, state)
-            gauge.set(pct / 100, 1 - remaining / length if remaining else 0)
+            paint(gauge.area, state)
+            gauge.set_fraction(pct / 100, 1 - remaining / length if remaining else 0)
             gauge.set_tooltip_text(f"Even pace: {round(100 - 100 * remaining / length)}%" if remaining else None)
-            resets.set_text(f"{reset_at(limit['resets'], now)} · in {duration(remaining)}" if remaining else "now")
+            resets.set_text(f"resets in {duration(remaining)}" if remaining else "resets now")
+            resets.set_tooltip_text(f"Resets {reset_at(limit['resets'], now)}" if remaining else None)
             said, over = pace(pct, remaining, length) if remaining else ("", False)
             left.set_text(said)
             flag(left, "warn", over)  # orange: at this rate the limit runs out before the window resets

@@ -16,19 +16,20 @@ from services.state import JsonState
 from services import mock
 from services.system import SystemState, cpu_model
 from shared.constants import GIB, HOT
-from shared.ui import amount, big_value, detail_row, meter, panel, section, stat_value
+from shared.ui import Ring, amount, big_value, panel, ring_stat, section, stat_value
 from shared.widgets import css, flag, line, text
 from shared.window import BarPanel
 
 HISTORY = 60  # seconds of CPU load in the graph, recorded while the panel is closed too
-FULL = 0.9  # a meter past this fill turns red
+FULL = 0.9  # a ring past this fill turns red
+RING = 92
 THERMO = "\U000F050F\u2002"  # nf-md-thermometer; an en space, the glyph overhangs its advance
 
 
-def fill(value: float, total: float, bar: Gtk.ProgressBar) -> None:
+def fill(value: float, total: float, ring: Ring) -> None:
     fraction = min(value / total, 1.0) if total else 0.0
-    bar.set_fraction(fraction)
-    flag(bar, "alert", fraction >= FULL)
+    ring.set_fraction(fraction)
+    flag(ring.area, "alert", fraction >= FULL)
 
 
 class Graph(Gtk.DrawingArea):
@@ -39,7 +40,7 @@ class Graph(Gtk.DrawingArea):
         super().__init__()
         self.history = history
         css(self, "sysmon-graph")
-        self.set_size_request(-1, 48)
+        self.set_size_request(-1, 72)
         self.connect("draw", self.on_draw)
 
     def on_draw(self, _area: Gtk.DrawingArea, cr: cairo.Context) -> bool:
@@ -65,13 +66,13 @@ class Graph(Gtk.DrawingArea):
         cr.line_to(points[0][0], height)
         cr.close_path()
         fill = cairo.LinearGradient(0, 0, 0, height)
-        fill.add_color_stop_rgba(0, *rgb, 0.30)
+        fill.add_color_stop_rgba(0, *rgb, 0.45)
         fill.add_color_stop_rgba(1, *rgb, 0.02)
         cr.set_source(fill)
         cr.fill()
         cr.append_path(line)
         cr.set_source_rgba(*rgb, color.alpha)
-        cr.set_line_width(1.5)
+        cr.set_line_width(2)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
         cr.stroke()
         return False
@@ -158,49 +159,20 @@ class SystemMonitorWindow(BarPanel):
             Box(orientation="v", spacing=4, style_classes=("ui-stat-row",), children=[text("Cores", "ui-stat-label", xalign=0), self.cores]),
         )
 
-        self.memory = big_value()
-        self.memory_total = stat_value()
-        self.memory_meter = meter()
-        self.swap = stat_value()
-        self.swap_meter = meter("thin")
-        memory = section(
-            "Memory",
-            Box(),
-            self.memory,
-            [self.memory_total],
-            self.memory_meter,
-            detail_row("Swap", self.swap, self.swap_meter),
-        )
+        # memory, GPU and disk are shares of something: rings side by side, each with its facts underneath
+        self.memory, self.gpu, self.disk = (text("", "ui-ring-value") for _ in range(3))
+        self.memory_ring, self.gpu_ring, self.disk_ring = (Ring(RING, label) for label in (self.memory, self.gpu, self.disk))
+        self.memory_total, self.swap, self.gpu_heat, self.vram, self.disk_total, self.disk_temp = (text("", "ui-ring-detail") for _ in range(6))
+        self.gpu_stat = ring_stat("GPU", self.gpu_ring, self.gpu_heat, self.vram)
+        self.gpu_stat.set_no_show_all(True)  # shown once gpu.sh reports a card
+        rings = Box(spacing=8, style_classes=("sysmon-rings",), children=[
+            ring_stat("Memory", self.memory_ring, self.memory_total, self.swap),
+            self.gpu_stat,
+            ring_stat("Disk", self.disk_ring, self.disk_total, self.disk_temp),
+        ])
+        rings.set_homogeneous(True)
 
-        self.gpu_name = line("", "ui-detail", chars=28, xalign=1)
-        self.gpu = big_value()
-        self.gpu_temp = stat_value()
-        self.power = stat_value()
-        self.power.set_no_show_all(True)
-        self.gpu_meter = meter()  # a load bar like memory's and disk's, not a bare number
-        self.vram = stat_value()
-        self.vram_meter = meter("thin")
-        self.gpu_section = section(
-            "GPU",
-            self.gpu_name,
-            self.gpu,
-            [self.gpu_temp, self.power],
-            self.gpu_meter,
-            detail_row("Video memory", self.vram, self.vram_meter),
-        )
-        self.gpu_section.set_no_show_all(True)  # shown once gpu.sh reports a card
-
-        self.disk = big_value()
-        self.disk_total = stat_value()
-        self.disk_temp = stat_value()
-        self.disk_meter = meter()
-        disk = section("Disk", text("/", "ui-detail"), self.disk, [self.disk_total, self.disk_temp], self.disk_meter)
-
-        super().__init__(
-            monitor,
-            "sysmon",
-            panel(cpu, memory, self.gpu_section, disk),
-        )
+        super().__init__(monitor, "sysmon", panel(cpu, rings))
         self.system = system
         # nvidia-smi and the panel-only system keys are read while the panel is open; the CPU history is kept by build()
         self.connect("show", lambda *_: (gpu.start(), self.view(1)))
@@ -228,31 +200,32 @@ class SystemMonitorWindow(BarPanel):
 
         self.memory.set_markup(amount(f"{value['used'] / GIB:.1f}", "GB"))
         self.memory_total.set_text(f"of {value['total'] / GIB:.1f} GB")
-        fill(value["used"], value["total"], self.memory_meter)
-        self.swap.set_text(f"{value['swap_used'] / GIB:.1f} / {value['swap_total'] / GIB:.1f} GB" if value["swap_total"] else "off")
-        fill(value["swap_used"], value["swap_total"], self.swap_meter)
+        fill(value["used"], value["total"], self.memory_ring)
+        self.swap.set_text(f"Swap {value['swap_used'] / GIB:.1f} GB" if value["swap_total"] else "No swap")
+        self.swap.set_tooltip_text(f"{value['swap_used'] / GIB:.1f} of {value['swap_total'] / GIB:.1f} GB" if value["swap_total"] else None)
+        flag(self.swap, "alert", bool(value["swap_total"]) and value["swap_used"] / value["swap_total"] >= FULL)
 
         self.disk.set_markup(amount(f"{value['disk_used'] / GIB:.0f}", "GB"))
         self.disk_total.set_text(f"of {value['disk_total'] / GIB:.0f} GB")
         self.disk_temp.set_text(f"{THERMO}{value['disk_temp']:.0f}°")
         self.disk_temp.set_visible(bool(value["disk_temp"]))
         flag(self.disk_temp, "alert", value["disk_temp"] >= HOT)
-        fill(value["disk_used"], value["disk_total"], self.disk_meter)
+        fill(value["disk_used"], value["disk_total"], self.disk_ring)
 
     def update_gpu(self, value: dict[str, Any]) -> None:
-        self.gpu_section.set_visible(bool(value.get("name")))
+        self.gpu_stat.set_visible(bool(value.get("name")))
         if not value.get("name"):
             return
-        self.gpu_section.show_all()
-        self.gpu_name.set_text(str(value["name"]).removeprefix("NVIDIA "))
-        self.gpu_name.set_tooltip_text(self.gpu_name.get_text())
+        self.gpu_stat.set_no_show_all(False)
+        self.gpu_stat.show_all()
+        self.gpu_stat.set_tooltip_text(str(value["name"]).removeprefix("NVIDIA "))
         load, temp, power = value.get("load"), value.get("temp"), value.get("power")
         self.gpu.set_markup(amount("–" if load is None else f"{load:.0f}", "%"))
-        fill(load or 0, 100, self.gpu_meter)
-        self.gpu_temp.set_text(f"{THERMO}–°" if temp is None else f"{THERMO}{temp:.0f}°")
-        flag(self.gpu_temp, "alert", (temp or 0) >= HOT)
-        self.power.set_visible(power is not None)
-        self.power.set_text(f"{power or 0:.0f} W")
+        fill(load or 0, 100, self.gpu_ring)
+        heat = f"{THERMO}–°" if temp is None else f"{THERMO}{temp:.0f}°"
+        self.gpu_heat.set_text(heat if power is None else f"{heat} · {power:.0f} W")
+        flag(self.gpu_heat, "alert", (temp or 0) >= HOT)
         used, total = value.get("mem_used") or 0, value.get("mem_total") or 0
-        self.vram.set_text(f"{used / 1024:.1f} / {total / 1024:.1f} GB")
-        fill(used, total, self.vram_meter)
+        self.vram.set_text(f"{used / 1024:.1f} / {total / 1024:.0f} GB")
+        self.vram.set_tooltip_text("Video memory")
+        flag(self.vram, "alert", bool(total) and used / total >= FULL)

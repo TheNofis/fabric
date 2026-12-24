@@ -13,7 +13,7 @@ from gi.repository import Gdk, Gtk
 from shared.ui.month import grid_days, month_start
 from services.monitors import Monitor
 from services.system import ClockState
-from shared.ui import DateHeading, MonthView
+from shared.ui import DateHeading, DayRibbon, MonthView
 from shared.widgets import cursor, flag, line, relative, text
 from shared.window import BarPanel
 
@@ -25,10 +25,11 @@ class CalendarWindow(BarPanel):
         self.today = self.now.date()
         self.month = month_start(self.today)
         self.heading = DateHeading()
+        self.ribbon = DayRibbon()
         self.grid = MonthView(lambda: self.show_month(self.today, self.today.toordinal() - self.month.toordinal()), self.shift, self.open_day)
         self.next = Box(orientation="v", spacing=2, style_classes=("cal-next",))
         self.next.set_no_show_all(True)  # render_next() owns it: hidden with nothing coming
-        super().__init__(monitor, "calendar", Box(orientation="v", spacing=12, style_classes=("cal",), children=[self.heading, self.grid, self.next]))
+        super().__init__(monitor, "calendar", Box(orientation="v", spacing=12, style_classes=("cal",), children=[self.heading, self.ribbon, self.grid, self.next]))
         self.add_events(Gdk.EventMask.SCROLL_MASK)
         self.connect("scroll-event", self.on_scroll)
         self.connect("show", lambda *_: (self.show_month(self.today), self.render_next()))
@@ -88,6 +89,7 @@ class CalendarWindow(BarPanel):
         late = sum(n.overdue(now) for n in shown)
         detail = f"{len(today)} note{'s' if len(today) != 1 else ''} today" if today else "Nothing today"
         self.heading.set_day(self.today, f"{detail} · {late} missed" if late else detail)
+        self.ribbon.set_day(now.hour + now.minute / 60, [(n.time, n.overdue(now)) for n in today if n.time])
         for child in self.next.get_children():
             child.destroy()
         coming = dayline.up_next(now) if dayline else []

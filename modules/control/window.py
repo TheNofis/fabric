@@ -23,7 +23,7 @@ from services.player import Player
 from services.state import JsonState, State
 from services.system import BacklightState
 from services.tether import Tether, link
-from shared.ui import VOLUME_MAX, Slider, icon_button, lift_inner, slider, volume_slider
+from shared.ui import VOLUME_MAX, ArtBox, TallSlider, icon_button, lift_inner
 from shared.widgets import battery_level, brightness_icon, cursor, flag, line, mirror_icon, network_icon, say, text, volume_icon, volume_text, wrapped
 from shared.window import BarPanel
 
@@ -63,39 +63,46 @@ def head(child: Gtk.Widget, on_clicked: Callable[..., Any], *classes: str) -> Bu
 
 
 class SliderModule(Box):
-    """Full-width module: a header (title, detail, chevron) that opens the module's page, over an
-    icon, a slider and its value."""
+    """A tall slider under its name: the header opens the module's page, the value and the icon sit on the fill."""
 
-    def __init__(self, title: str, scale: Slider, open_page: Callable[[], Any], on_icon: Callable[..., Any] | None = None):
-        self.detail = line("", "cc-detail", xalign=1)
-        self.icon = cursor(Button(style_classes=("cc-icon",), v_align="center"), "pointer")
+    def __init__(self, title: str, scale: TallSlider, open_page: Callable[[], Any], on_icon: Callable[..., Any] | None = None):
+        self.detail = line("", "cc-detail")
+        self.value = text("", "cc-value")
+        self.value.set_valign(Gtk.Align.START)
+        self.icon = cursor(Button(style_classes=("cc-icon",), h_align="center", v_align="end"), "pointer")
         if on_icon is None:
             self.icon.set_sensitive(False)
             self.icon.get_accessible().set_name(title)
         else:
             self.icon.connect("clicked", on_icon)
-        self.value = text("", "cc-value", xalign=1)
         scale.get_accessible().set_name("Brightness" if title == "Display" else "Output volume")
         self.scale = scale
-        header = head(Box(spacing=10, children=[text(title, "cc-title"), self.detail, text(CHEVRON, "cc-chevron")]), lambda *_: open_page())
+        cell = Gtk.Overlay(child=scale, visible=True)
+        for child in (self.value, self.icon):
+            cell.add_overlay(child)
+        cell.set_overlay_pass_through(self.value, True)
+        if on_icon is None:
+            cell.set_overlay_pass_through(self.icon, True)
+        header = head(Box(orientation="v", children=[Box(spacing=6, children=[text(title, "cc-title"), text(CHEVRON, "cc-chevron")]), self.detail]), lambda *_: open_page())
         header.get_accessible().set_name(title)
-        super().__init__(
-            orientation="v",
-            spacing=2,
-            style_classes=("cc-module",),
-            children=[
-                header,
-                Box(spacing=8, children=[self.icon, scale, self.value]),
-            ],
-        )
+        super().__init__(orientation="v", spacing=6, h_expand=True, style_classes=("cc-tall",), children=[header, cell])
+
+        def lit(*_: Any) -> None:
+            # dark on the fill, light on the track: whichever the label stands on
+            level = scale.level(scale.get_value())
+            flag(self.value, "over", level > 0.90)
+            flag(self.icon, "over", level > 0.12)
+
+        scale.connect("value-changed", lit)
+        lit()
 
 
-class NowPlaying(Box):
+class NowPlaying(ArtBox):
     """What plays, here or on the iPhone (mpris-proxy), with its three controls. Shown only while a
     player has a track; the full popup (Super+M) adds the timeline and the source switch."""
 
     def __init__(self, player: Player):
-        self.cover = AlbumCover(40)
+        self.cover = AlbumCover(52)
         self.title, self.artist = line("", "cc-title"), line("", "cc-detail")
         self.play = cursor(Button(style_classes=("cc-icon", "cc-music-button"), v_align="center", on_clicked=lambda *_: player.play_pause()), "pointer")
         controls = [
@@ -103,8 +110,10 @@ class NowPlaying(Box):
             self.play,
             icon_button("󰒭", lambda *_: player.next(), "cc-icon", "cc-music-button", tooltip="Next"),
         ]
-        super().__init__(spacing=10, style_classes=("cc-module", "cc-music"), children=[
+        super().__init__(14, spacing=12, style_classes=("cc-music",), children=[
             self.cover, Box(orientation="v", spacing=2, v_align="center", h_expand=True, children=[self.title, self.artist]), *controls])
+        for control in controls:
+            control.set_valign(Gtk.Align.CENTER)
         self.set_no_show_all(True)
         player.subscribe(self.update)
 
@@ -115,6 +124,7 @@ class NowPlaying(Box):
             return
         playing = status == "Playing"
         self.cover.update(value)
+        self.set_art(self.cover.pixbuf)
         self.title.set_text(str(value.get("title", "")))
         self.title.set_tooltip_text(self.title.get_text())
         source = str(value.get("source", ""))
@@ -173,14 +183,14 @@ class ControlWindow(BarPanel):
         self.display_state = display
         self.display = SliderModule(
             "Display",
-            slider(max_value=100, min_value=1, on_change=backlight.set),
+            TallSlider(backlight.set, 1, 100),
             lambda: self.go("display"),
         )
         self.display.set_no_show_all(True)  # desktops have no backlight
         self.sound = SliderModule(
             "Sound",
             # past the 100% mark is boost (.warn); scroll and the volume keys go on to 200%
-            volume_slider(lambda value: set_volume(f"{value}%")),
+            TallSlider(lambda value: set_volume(f"{value}%"), 0, VOLUME_MAX, mark=100),
             lambda: self.go("sound"),
             toggle_mute,
         )
@@ -190,24 +200,21 @@ class ControlWindow(BarPanel):
         self.focus_glyph.set_text("󰤄")
         inbox_title.set_text("Notifications")
 
-        # the radios pair up, then the phone and what it shows here; one grid keeps both rows on identical columns
-        # (Fabric's Box drops homogeneous=True, so uneven tile interiors like the chevron would drift the center seam)
-        tiles = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=10, row_spacing=10, visible=True)
-        tiles.attach(self.network, 0, 0, 1, 1)
-        tiles.attach(self.bt, 1, 0, 1, 1)
-        tiles.attach(self.phone, 0, 1, 1, 1)
-        tiles.attach(self.mirroring, 1, 1, 1, 1)
+        # switches on the left, amounts on the right: two columns of the same height
+        switches = Box(orientation="v", spacing=10, children=[self.network, self.bt, self.phone, self.mirroring])
+        switches.set_homogeneous(True)  # Fabric's Box ignores homogeneous=True in __init__
+        body = Gtk.Grid(column_homogeneous=True, column_spacing=10, visible=True)
+        body.attach(switches, 0, 0, 1, 1)
+        body.attach(Box(spacing=10, children=[self.display, self.sound]), 1, 0, 1, 1)
 
         home = Box(
             orientation="v",
             spacing=10,
             style_classes=("cc-home",),
             children=[
-                tiles,
-                self.wifi_hint,
                 self.music,
-                self.display,
-                self.sound,
+                body,
+                self.wifi_hint,
                 self.inbox,
             ],
         )

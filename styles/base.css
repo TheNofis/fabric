@@ -100,7 +100,7 @@ tooltip, .island, .popup, .launcher, .music-popup, .notification, .notification-
 .ws.named { padding: 0 6px; }
 .ws.visible { color: @fg; }
 .ws.focused { color: white; background-color: transparent; }
-.ws.focused label { font-weight: 700; }
+.ws.focused label { font-weight: 700; text-shadow: none; }
 .ws.focused:hover { background-color: alpha(@fg, 0.06); }
 .ws-thumb { background-color: alpha(@fg, 0.18); border-radius: 999px; }
 .ws.urgent { color: white; background-color: @critical_fill; }

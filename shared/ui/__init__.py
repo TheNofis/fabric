@@ -41,11 +41,17 @@ Components:
     password_entry(on_activate)          inputs.py   masked Entry, Enter calls on_activate
     password_field(entry, *extra)        inputs.py   rounded field: lock icon, entry, extra widgets
 
+    Ring, ring_stat(title, ring, *facts)  gauges.py   an amount as an arc, its label inside
+    TallSlider(on_change, min, max)       gauges.py   vertical slider whose whole cell is the track
+    DayRibbon()                           gauges.py   the day from midnight to midnight with its notes
+    ArtBox(radius)                        gauges.py   box lit by the album cover behind it
+
 Primitives (text, line, wrapped, say, css, flag, slide) stay in shared/widgets.py.
 """
 
 from shared.ui.buttons import Confirm, button, icon_button, nav_button
 from shared.ui.controls import VOLUME_MAX, Slider, meter, slider, switch, volume_slider
+from shared.ui.gauges import ArtBox, DayRibbon, Ring, TallSlider, ring_stat
 from shared.ui.labels import amount, big_value, check
 from shared.ui.inputs import HintEntry, input_box, password_entry, password_field
 from shared.ui.layout import detail_row, header, page_kwargs, panel, section, stat_value
@@ -54,7 +60,7 @@ from shared.ui.rows import lift_inner, list_row, row_list
 from shared.ui.segmented import Glider, Segmented
 
 __all__ = [
-    "VOLUME_MAX", "Confirm", "DateHeading", "Glider", "HintEntry", "MonthView", "Segmented", "Slider", "amount", "big_value", "button", "check",
+    "VOLUME_MAX", "ArtBox", "Confirm", "DateHeading", "DayRibbon", "Glider", "HintEntry", "MonthView", "Ring", "Segmented", "Slider", "TallSlider", "amount", "big_value", "button", "check",
     "detail_row", "header", "icon_button", "input_box", "lift_inner", "list_row", "meter", "nav_button", "page_kwargs", "panel", "password_entry", "password_field",
-    "row_list", "section", "slider", "stat_value", "switch", "volume_slider",
+    "ring_stat", "row_list", "section", "slider", "stat_value", "switch", "volume_slider",
 ]

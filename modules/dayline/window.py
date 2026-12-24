@@ -23,7 +23,7 @@ from modules.dayline.times import parse_time, split_time, step_time
 from services.monitors import Monitor
 from services.system import ClockState
 from shared.constants import CONTENT_GAP
-from shared.ui import Confirm, DateHeading, Glider, HintEntry, MonthView, icon_button, input_box, lift_inner
+from shared.ui import Confirm, DateHeading, DayRibbon, Glider, HintEntry, MonthView, icon_button, input_box, lift_inner
 from shared.ui.month import grid_days, month_start
 from shared.widgets import css, cursor, flag, line, relative, slide, text, wrapped
 from shared.window import FocusPopup, PopupScroll, focused_monitor
@@ -81,6 +81,7 @@ class DaylineWindow(FocusPopup):
 
         # right: the picked day, its notes, the undated ones, the composer
         self.heading = DateHeading()
+        self.ribbon = DayRibbon()
         self.list = Box(orientation="v", spacing=2)
         self.composer = HintEntry("New note", "dayline-entry")
         self.entry = self.composer.entry
@@ -157,6 +158,7 @@ class DaylineWindow(FocusPopup):
                 month_scroll,
                 Box(orientation="v", spacing=10, h_expand=True, style_classes=("dayline-day",), children=[
                     self.heading,
+                    self.ribbon,
                     scroller,
                     Box(orientation="v", spacing=6, children=[self.picker, self.input,
                         Box(spacing=8, children=[self.caption, self.undo_button, self.icloud_login]),
@@ -408,6 +410,8 @@ class DaylineWindow(FocusPopup):
                        marks=lambda day: {"selected": day == self.selected and not self.undated, "busy": day.isoformat() in busy, "overdue": day.isoformat() in late})
         self.direction = 0
         self.heading.set_day(self.selected, f"{self.selected:%B %Y} · {relative(self.selected, self.today)}")
+        self.ribbon.set_day(self.now.hour + self.now.minute / 60 if self.selected == self.today else None,
+                            [(note.time, note.overdue(self.now)) for note in notes if note.day == self.selected.isoformat() and note.time and not note.done])
 
         for child in self.list.get_children():
             child.destroy()

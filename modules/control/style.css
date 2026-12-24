@@ -1,6 +1,6 @@
 /* One glass sheet behind the controls, including the spaces between them. */
 .cc-home { min-width: 370px; padding: 0 10px; }
-.cc-tile, .cc-module {
+.cc-tile {
   background-color: @card;
   border-radius: 14px;
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -8,15 +8,22 @@
 .cc-tile { padding: 12px; -gtk-outline-radius: 14px; outline-offset: -2px; }
 .cc-tile:hover { background-color: @card_hover; }
 .cc-tile:active { background-color: @pressed; }
-.cc-module { padding: 9px 16px 11px; }
 .cc-home .ui-hint { padding: 0 12px; }
 
 .cc-title { color: @fg; font-weight: 600; }
 .cc-detail { color: @muted; font-size: 12px; }
-.cc-value { color: @fg; font-size: 12px; font-weight: 600; min-width: 46px; }
+.cc-value { color: @fg; font-size: 15px; font-weight: 600; margin-top: 12px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-value.warn, .cc-detail.warn { color: @warning; }
+/* a label standing on a tall slider's fill */
+.cc-value.over, .cc-icon.over, .cc-icon.over:disabled, .cc-icon.over:disabled:hover { color: @bg; text-shadow: none; }
+.cc-icon.over:hover { background-color: alpha(black, 0.12); }
+.cc-tall .cc-icon { min-width: 36px; min-height: 36px; margin: 0 0 8px; }
+.cc-tall .cc-icon label { font-size: 21px; }
 
-/* Lit switches keep the same neutral palette as the bar. */
+/* A switch that is on lights its whole tile; the disc is the brightest thing on it. */
+.cc-tile.on { background-color: @lit; }
+.cc-tile.on:hover { background-color: alpha(@accent, 0.32); }
+.cc-tile.on:active { background-color: @pressed; }
 .cc-glyph {
   min-width: 36px;
   min-height: 36px;
@@ -26,27 +33,27 @@
   font-size: 20px;
   transition: background-color 180ms cubic-bezier(0.32, 0.72, 0, 1), color 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.cc-tile.on .cc-glyph { background-color: white; color: @bg; }
+.cc-tile.on .cc-glyph { background-color: @focus; color: @bg; }
 /* still reaching for the phone: the disc is lit at half strength until the link is up */
-.cc-tile.on.pending .cc-glyph { background-color: alpha(white, 0.45); }
+.cc-tile.on.pending .cc-glyph { background-color: alpha(@focus, 0.45); }
 /* a disc that is its own switch (iPhone): it lifts on hover so it reads as the target */
 .cc-disc { padding: 0; border-radius: 999px; -gtk-outline-radius: 999px; }
 .cc-disc:hover .cc-glyph { background-color: alpha(@fg, 0.20); }
-.cc-tile.on .cc-disc:hover .cc-glyph { background-color: alpha(white, 0.85); }
+.cc-tile.on .cc-disc:hover .cc-glyph { background-color: shade(@focus, 1.08); }
 .cc-disc:active .cc-glyph { background-color: @pressed; }
-.cc-tile.on .cc-disc:active .cc-glyph { background-color: alpha(white, 0.72); }
+.cc-tile.on .cc-disc:active .cc-glyph { background-color: shade(@focus, 0.85); }
 .cc-tile:not(.on) .cc-disc:disabled .cc-glyph { opacity: 0.45; }
 
-/* the slider row's icon: mute for sound (sound panel's .sound-mute), plain for display */
+/* the slider's icon: mute for sound (sound panel's .sound-mute), plain for display */
 .cc-icon { color: @icon; min-width: 28px; min-height: 28px; margin-left: -4px; border-radius: 999px; -gtk-outline-radius: 999px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-icon label { font-size: 17px; }
 .cc-icon:hover { background-color: @selected; }
 .cc-icon:active { background-color: @pressed; }
 .cc-icon:disabled, .cc-icon:disabled:hover { color: @icon; background-color: transparent; }
-.cc-icon.active { color: @bg; background-color: @fg; }
+.cc-icon.active, .cc-icon.active.over { color: @bg; background-color: @fg; }
 
 /* Now Playing */
-.cc-music { padding: 10px 12px; }
+.cc-music { padding: 12px; border-radius: 14px; }
 .cc-music-button label { font-size: 21px; }
 .cc-music-button { margin: 0; min-width: 32px; min-height: 32px; }
 
@@ -67,7 +74,6 @@
 .compact .cc-tile { padding: 5px 12px; }
 .compact .cc-music { padding: 4px 10px; }
 .compact .cc-glyph { min-width: 34px; min-height: 34px; }
-.compact .cc-module:not(.cc-music) { padding: 3px 10px 4px 12px; }
 .compact .cc-page .ui-panel { padding-top: 4px; padding-bottom: 0; }
 .compact .ui-row { min-height: 24px; padding: 2px 8px; }
 

@@ -1,6 +1,18 @@
 /* UI kit (shared/ui): the pieces panels are built from. Imported before style.css's rules,
    so a module selector with the same specificity overrides the kit. */
 
+/* Colours built on tokens.css. They live here because `graphite` swaps palettes by merging that file line by line:
+   an edit next to its lines makes the merge stop with a conflict. Its blues are the fallback accent,
+   shared/accent.py takes the hue from the wallpaper. */
+@define-color placeholder_text_color alpha(@fg, 0.88);  /* GTK3 looks this name up for native placeholders */
+@define-color faint alpha(@fg, 0.60);  /* what repeats in every row or is over: delete marks, done notes, other months */
+@define-color selected alpha(mix(@fg, @focus, 0.7), 0.13);
+@define-color lit alpha(@accent, 0.24);  /* the body of a switch that is on */
+#bar .ws-thumb { background-color: @focus; }
+#bar .ws.focused { color: @bg; }
+window .cc-tile.on .cc-glyph { background-color: @focus; }
+window .cc-tile.on.pending .cc-glyph { background-color: alpha(@focus, 0.45); }
+
 /* panel(): root of a bar dropdown */
 .ui-panel { min-width: 312px; padding: 6px 18px 8px; }
 
@@ -107,10 +119,10 @@
 .ui-switch image { color: transparent; -gtk-icon-source: none; }
 .ui-switch slider { min-width: 20px; min-height: 20px; margin: 2px; border-radius: 999px; background-color: white; box-shadow: 0 1px 3px alpha(black, 0.35); }
 
-/* slider(): a meter with a knob; white fill, the knob lifts on hover; flag "dim" for muted */
+/* slider(): a meter with a knob; accent fill, the knob lifts on hover; flag "dim" for muted */
 .ui-slider { padding: 8px 0; outline: none; }
 .ui-slider trough { min-height: 8px; border-radius: 4px; background-color: @track; }
-.ui-slider highlight { min-height: 8px; border-radius: 4px; background-color: @fg; }
+.ui-slider highlight { min-height: 8px; border-radius: 4px; background-color: @focus; }
 .ui-slider slider { min-width: 18px; min-height: 18px; margin: -5px 0; border-radius: 999px; background-color: white; box-shadow: 0 1px 3px alpha(black, 0.4); transition: box-shadow 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .ui-slider slider:hover, .ui-slider slider:active { box-shadow: 0 1px 3px alpha(black, 0.4), 0 0 0 4px alpha(white, 0.14); }
 .ui-slider:focus slider { box-shadow: 0 1px 3px alpha(black, 0.4), 0 0 0 3px @focus; }
@@ -141,9 +153,9 @@
 /* the in-panel input box (Dayline composer, Messages search and reply) and HintEntry's placeholder */
 .ui-entry-hint { color: @hint; font-size: 13px; margin-left: 2px; }  /* clear of the caret */
 
-/* meter(): white like every progress in the shell, red only when in trouble */
+/* meter(): the accent is the amount, red only when in trouble */
 .ui-meter trough { min-width: 0; min-height: 4px; border-radius: 2px; background-color: @track; }
-.ui-meter progress { min-width: 0; min-height: 4px; border-radius: 2px; background-color: alpha(@fg, 0.85); }
+.ui-meter progress { min-width: 0; min-height: 4px; border-radius: 2px; background-color: @focus; }
 .ui-meter.thin trough, .ui-meter.thin progress { min-height: 3px; }
 .ui-meter.warn progress { background-color: @warning; }
 .ui-meter.alert progress { background-color: @critical; }
@@ -151,3 +163,26 @@
 scrollbar.vertical slider { min-width: 4px; min-height: 24px; border-radius: 2px; background-color: alpha(@fg, 0.38); }
 scrollbar.horizontal slider { min-width: 24px; min-height: 4px; border-radius: 2px; background-color: alpha(@fg, 0.38); }
 scrollbar slider:hover { background-color: @muted; }
+
+/* gauges.py draws these; `color` is the fill */
+.ui-ring { color: @focus; }
+.ui-ring.warn { color: @warning; }
+.ui-ring.alert { color: @critical; }
+.ui-ring-value { color: @fg; font-size: 20px; font-weight: 300; letter-spacing: -0.02em; }
+.ui-ring-title { color: @fg; font-size: 12px; font-weight: 600; margin-top: 6px; }
+.ui-ring-detail { color: @muted; font-size: 12px; font-feature-settings: "tnum, cv11"; }
+.ui-ring-detail.warn { color: @warning; }
+.ui-ring-detail.alert { color: @critical; font-weight: 600; }
+.ui-ribbon { color: @focus; }
+
+/* TallSlider: the cell is the track. The invisible knob is 1px, so the fill's edge follows the pointer exactly. */
+.ui-tall { color: @focus; background-color: alpha(white, 0.09); border-radius: 18px; -gtk-outline-radius: 18px; outline: 2px solid @focus; outline-offset: 2px; min-width: 60px; min-height: 120px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.ui-tall:hover { background-color: alpha(white, 0.13); }
+.ui-tall trough, .ui-tall highlight { min-width: 60px; background-color: transparent; }
+.ui-tall slider { min-width: 1px; min-height: 1px; background-color: transparent; }
+.ui-tall.dim { color: alpha(@fg, 0.28); }
+.ui-tall.warn { color: @warning; }
+
+/* ArtBox without a cover: the accent, falling off into the glass */
+.ui-art { background-image: linear-gradient(115deg, @accent_fill_active, alpha(@accent_fill_active, 0.25) 75%, transparent); }
+.ui-art.lit { background-image: none; background-color: transparent; }

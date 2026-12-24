@@ -41,6 +41,7 @@ from services.paths import ROOT, SCRIPTS
 from services.state import JsonState
 from services.system import BacklightState, BatteryState, ClockState, KeyboardState, NetworkState, SystemState
 from services.tether import Tether
+from shared.accent import Accent
 
 
 # The desktop, built in this order: Notifications before Control and Bar (they observe its DND),
@@ -57,6 +58,7 @@ class Shell:
         self.monitors = read_monitors()
         if not self.monitors:
             raise RuntimeError("No monitors from Hyprland IPC: the shell runs under Hyprland (HYPRLAND_INSTANCE_SIGNATURE)")
+        self.accent = Accent(self.monitors[0].name)
         self.clock = ClockState()
         self.system = SystemState()
         self.audio = JsonState(SCRIPTS / "audio.sh", {"vol": 0, "muted": False})
@@ -90,10 +92,10 @@ class Shell:
 def self_check() -> None:
     """Every plain-logic check, no display needed: each file's own check(), then each module's."""
     from services import audio, bluez, display, hotspot, launcher, monitors, network, polkit, state, system, tether
-    from shared import widgets
+    from shared import accent, widgets
     from shared.ui import month
 
-    for checked in (state, system, monitors, audio, bluez, display, hotspot, launcher, network, polkit, tether, widgets, month):
+    for checked in (state, system, monitors, audio, bluez, display, hotspot, launcher, network, polkit, tether, accent, widgets, month):
         checked.check()
     assert {cls.action for cls in MODULES} - {None} == {  # action.sh and the Hyprland binds call these by name
         "toggle-music", "toggle-notifications", "toggle-launcher", "toggle-dayline", "toggle-messages", "toggle-voice", "toggle-control", "show-volume-osd"}
