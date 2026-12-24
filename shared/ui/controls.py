@@ -37,6 +37,7 @@ class Slider(Scale):
     back to it, and leaves the knob alone while the user drags."""
 
     def __init__(self, on_change: Callable[[int], Any] | None, **kwargs: Any):
+        kwargs.setdefault("increments", (5, 10))  # arrows, Page Up/Down: Fabric's default step is 0
         super().__init__(**kwargs)
         cursor(self, "pointer", active="grabbing")
         self.on_change, self.pending, self.syncing = on_change, 0, False
