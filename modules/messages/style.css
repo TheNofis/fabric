@@ -13,17 +13,19 @@
 .messages scrolledwindow { background-color: transparent; }
 .messages scrollbar { margin-right: 6px; background-color: transparent; }
 .msg-status { color: @muted; font-size: 12px; }
-.msg-caption { color: @muted; font-size: 12px; padding: 0 2px; }
+.msg-caption { color: @muted; font-size: 12px; }
 
 .msg-icon-button { min-width: 32px; min-height: 32px; border-radius: 999px; color: @muted; background-color: transparent; -gtk-outline-radius: 999px;
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-icon-button label { font-size: 18px; }
+.msg-back { margin-left: -8px; }  /* the glyph, not its hover disc, sits on the text column */
+.msg-compose { margin-right: -8px; }
 .msg-icon-button:hover { color: @fg; background-color: alpha(@fg, 0.10); }
 .msg-icon-button:active { background-color: @pressed; }
 
 /* search and reply: Dayline's composer field */
 .msg-composer { padding: 5px 5px 5px 12px; }
-.msg-field-icon { color: @muted; font-size: 14px; }
+.msg-field-icon { color: @muted; font-size: 16px; min-width: 18px; }
 .msg-search-entry { min-height: 22px; }
 .msg-reply-entry:disabled { color: alpha(@fg, 0.40); }
 .msg-send { min-width: 30px; min-height: 30px; border-radius: 999px; color: @hint; background-color: alpha(@fg, 0.08);
@@ -64,7 +66,7 @@
 .msg-code { min-height: 24px; padding: 0 10px 0 8px; border-radius: 999px; color: @fg; background-color: alpha(@fg, 0.10);
   transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .msg-code label { font-size: 12px; font-weight: 600; }
-.msg-code label:first-child { color: @muted; font-weight: 400; }
+.msg-code label:first-child { color: @muted; font-weight: 400; min-width: 14px; }
 .msg-code:hover { background-color: alpha(@fg, 0.18); }
 .msg-code:active { background-color: @pressed; }
 .msg-empty { padding: 32px 0; }

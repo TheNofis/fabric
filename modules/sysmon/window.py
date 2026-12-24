@@ -22,7 +22,7 @@ from shared.window import BarPanel
 
 HISTORY = 60  # seconds of CPU load in the graph, recorded while the panel is closed too
 FULL = 0.9  # a meter past this fill turns red
-THERMO = "\U000F050F"  # nf-md-thermometer
+THERMO = "\U000F050F\u2002"  # nf-md-thermometer; an en space, the glyph overhangs its advance
 
 
 def fill(value: float, total: float, bar: Gtk.ProgressBar) -> None:
@@ -47,7 +47,7 @@ class Graph(Gtk.DrawingArea):
         color = self.get_style_context().get_color(self.get_state_flags())
         rgb = (color.red, color.green, color.blue)
         cr.set_source_rgba(*rgb, 0.10)
-        for level in (0.5, 1.0):  # 50% guide and baseline
+        for level in (0, 0.5, 1.0):  # 100%, 50% and the baseline: without the top line an idle CPU leaves a hole above the graph
             cr.rectangle(0, round((height - 1) * level), width, 1)
         cr.fill()
         step = width / (HISTORY - 1)
@@ -218,7 +218,7 @@ class SystemMonitorWindow(BarPanel):
         if not self.get_visible():
             return
         self.cpu.set_markup(amount(f"{value['cpu']:.0f}", "%"))
-        self.cpu_temp.set_text(f"{THERMO} {value['temp']:.0f}°")
+        self.cpu_temp.set_text(f"{THERMO}{value['temp']:.0f}°")
         flag(self.cpu_temp, "alert", value["temp"] >= HOT)
         self.freq.set_text(f"{value['freq']:.1f} GHz")
         self.load.set_text(f"load {value['load']:.2f}")
@@ -234,7 +234,7 @@ class SystemMonitorWindow(BarPanel):
 
         self.disk.set_markup(amount(f"{value['disk_used'] / GIB:.0f}", "GB"))
         self.disk_total.set_text(f"of {value['disk_total'] / GIB:.0f} GB")
-        self.disk_temp.set_text(f"{THERMO} {value['disk_temp']:.0f}°")
+        self.disk_temp.set_text(f"{THERMO}{value['disk_temp']:.0f}°")
         self.disk_temp.set_visible(bool(value["disk_temp"]))
         flag(self.disk_temp, "alert", value["disk_temp"] >= HOT)
         fill(value["disk_used"], value["disk_total"], self.disk_meter)
@@ -249,7 +249,7 @@ class SystemMonitorWindow(BarPanel):
         load, temp, power = value.get("load"), value.get("temp"), value.get("power")
         self.gpu.set_markup(amount("–" if load is None else f"{load:.0f}", "%"))
         fill(load or 0, 100, self.gpu_meter)
-        self.gpu_temp.set_text(f"{THERMO} –°" if temp is None else f"{THERMO} {temp:.0f}°")
+        self.gpu_temp.set_text(f"{THERMO}–°" if temp is None else f"{THERMO}{temp:.0f}°")
         flag(self.gpu_temp, "alert", (temp or 0) >= HOT)
         self.power.set_visible(power is not None)
         self.power.set_text(f"{power or 0:.0f} W")

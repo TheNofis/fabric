@@ -8,7 +8,7 @@
 .launcher-icon { min-width: 28px; color: @muted; font-size: 22px; }
 .launcher-search.focused .launcher-icon { color: @focus; }
 .launcher-entry { font-size: 20px; }
-.launcher-placeholder { color: @hint; font-size: 20px; }
+.launcher-placeholder { color: @hint; font-size: 20px; margin-left: 2px; }
 .launcher-hint { color: @muted; font-size: 13px; padding: 0 12px 10px 48px; }
 .launcher-shortcuts { padding: 0 6px 6px; }
 .launcher-shortcut { min-height: 28px; padding: 0 6px; border-radius: 8px; }

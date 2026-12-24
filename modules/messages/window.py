@@ -65,7 +65,7 @@ class MessagesWindow(FocusPopup):
 
         # the conversations
         self.status = text("", "msg-status", xalign=1)
-        compose = icon_button("󰏫", lambda *_: self.compose(), "msg-icon-button", tooltip="New message · Ctrl+N")
+        compose = icon_button("󰏫", lambda *_: self.compose(), "msg-icon-button", "msg-compose", tooltip="New message · Ctrl+N")
         search = HintEntry("Search or start a conversation", "msg-search-entry")
         self.search = search.entry
         self.search.connect("changed", lambda *_: self.on_search())
@@ -109,6 +109,9 @@ class MessagesWindow(FocusPopup):
         ])
         for widget in (self.composer, self.readonly):
             widget.set_no_show_all(True)
+
+        for scroll in (self.list_scroll, self.thread_scroll):
+            scroll.set_can_focus(False)  # a viewport shows no ring, so Tab would seem lost on it
 
         # the pages are see-through glass: they slide side by side across the whole panel, never over each other
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=220, hhomogeneous=True, vhomogeneous=True)

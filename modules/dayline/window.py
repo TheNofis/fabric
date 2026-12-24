@@ -70,7 +70,7 @@ class DaylineWindow(FocusPopup):
         self.tabs = Box(spacing=2, style_classes=("dayline-tabs",))
         Glider(self.tabs, "dayline-tab-thumb", follow="active")
         self.tab_scroll = ScrolledWindow(child=self.tabs, h_scrollbar_policy="automatic", v_scrollbar_policy="never",
-                                         overlay_scroll=True, propagate_width=False)
+                                         overlay_scroll=True, propagate_width=False, style_classes=("dayline-tab-scroll",))
         self.tab_scroll.get_child().set_hscroll_policy(Gtk.ScrollablePolicy.NATURAL)
         self.tab_scroll.set_can_focus(False)
         self.tab_scroll.set_no_show_all(True)
@@ -143,6 +143,7 @@ class DaylineWindow(FocusPopup):
 
         scroller = ScrolledWindow(h_scrollbar_policy="never", v_scrollbar_policy="automatic", child=self.list,
                                   v_expand=True, propagate_height=False, overlay_scroll=True)
+        scroller.set_can_focus(False)  # its rows take Tab; the viewport itself shows no ring
         scroller.set_size_request(-1, 42)  # a row remains visible above the time picker on short screens
         self.next_scroll = PopupScroll(self.upcoming, -1)
         month_box = Box(orientation="v", spacing=6, style_classes=("dayline-month",), children=[

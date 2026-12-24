@@ -386,6 +386,8 @@ class NetworkPage(Box):
         if menu and not n["active"] and ssid != self.pending:
             more = icon_button("\U000F01D8", lambda *_: menu(), "ui-more", tooltip="Options")  # nf-md-dots_horizontal
             end = Box(spacing=6, children=[end, more])
+        elif not n["active"] and ssid != self.pending:
+            end = Box(spacing=6, children=[end, check(False)])  # keeps the locks in one column
         if n["active"]:
             click, tooltip = menu and (lambda *_: menu()), "Options"
         else:

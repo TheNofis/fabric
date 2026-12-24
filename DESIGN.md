@@ -8,10 +8,10 @@ colors:
   primary-bright: "#6CB4FF"
   primary-soft: "#409CFF"
   neutral-bg: "#1C1C1E"
-  neutral-glass: "#636366"
-  surface: "rgba(99, 99, 102, 0.16)"
-  card: "rgba(255, 255, 255, 0.06)"
-  selected: "rgba(245, 245, 247, 0.12)"
+  neutral-glass: "#191A24"
+  surface: "rgba(25, 26, 36, 0.69)"
+  card: "rgba(255, 255, 255, 0.04)"
+  selected: "rgba(225, 226, 234, 0.09)"
   pressed: "rgba(0, 0, 0, 0.25)"
   track: "rgba(255, 255, 255, 0.20)"
   focus: "#82C4FF"
@@ -19,11 +19,12 @@ colors:
   neutral-sidebar: "#202023"
   neutral-header: "#232326"
   neutral-popover: "#2C2C2E"
-  neutral-fg: "#F5F5F7"
-  neutral-muted: "rgba(245, 245, 247, 0.78)"
-  neutral-hint: "rgba(245, 245, 247, 0.66)"
+  neutral-fg: "#E1E2EA"
+  neutral-muted: "rgba(225, 226, 234, 0.90)"
+  neutral-hint: "rgba(225, 226, 234, 0.88)"
+  neutral-faint: "rgba(225, 226, 234, 0.60)"
   neutral-border: "rgba(255, 255, 255, 0.10)"
-  accent-text: "#78BBFF"
+  accent-text: "#AED0FF"
   accent-fill-hover: "#0065CD"
   shadow-low: "rgba(0, 0, 0, 0.35)"
   shadow-mid: "rgba(0, 0, 0, 0.40)"
@@ -126,17 +127,17 @@ Fabric Graphite uses the same translucent gray for the bar, popups, dialogs and 
 
 ## Color and depth
 
-- Use `@surface` from [the shell palette](styles/tokens.css). Its gray tint is `#636366` at 16% opacity. Keep outer edges free of strokes, inset highlights and gradients.
+- Use `@surface` from [the shell palette](styles/tokens.css). Its tint is `#191A24` at 69% opacity; the bar uses the same tint at 48%, because only wallpaper lies under it. A notification popup is a pane of its own: hovered, pressed or urgent, it keeps at least the panels' density. Keep outer edges free of strokes, inset highlights and gradients.
 - Put the background on the fixed container around a scrolling page. Keep the viewport transparent so the panel retains its corners during navigation.
-- Control Center uses `@card` (6% white) on top of the glass, 10% white on hover and `@pressed` on press. A white disc with a graphite icon marks an active control. A muted disc marks an inactive one. Pair each icon with a text status.
+- Control Center uses `@card` (4% white) on top of the glass, 6% white on hover and `@pressed` on press. A pale blue disc (`#C5DCF4`) with a graphite icon marks an active control. A muted disc marks an inactive one. Pair each icon with a text status.
 - Use `@selected` for selected rows and `@track` for meter tracks. A thin internal separator can distinguish the search field from results or separate adjacent input fields.
-- Use `@fg` (#F5F5F7) for primary text, 78% for secondary labels and 66% for placeholders. A soft black text shadow helps text on glass. Check legibility against both dark and bright wallpaper. [Contrast measurements](UI-REVIEW.md) depend on the actual backdrop.
+- Use `@fg` (#E1E2EA) for primary text, 90% for secondary labels and 88% for placeholders. Use `@faint` (60%) for what repeats in every row or is over: delete marks, done notes, days of other months. A soft black text shadow helps text on glass. Check legibility against both dark and bright wallpaper. [Contrast measurements](UI-REVIEW.md) depend on the actual backdrop.
 - Blue marks actions, keyboard focus, checked switches and unread items. Use orange for warnings, red for critical states, green for success and cyan for Caps Lock. Messages uses subdued tints to distinguish contacts.
 - The opaque neutral backgrounds in the palette are for companion app themes. GTK tray menus use `@menu` because those windows have no compositor blur.
 
 ## Typography
 
-Use Inter Variable with tabular figures (`tnum`) for changing values and JetBrainsMono Nerd Font for code and terminal details. The clock uses a smaller seconds field on the same baseline as the time. It dims to 12% opacity behind centered overlays and when a side panel reaches the clock on that monitor.
+Use Inter Variable with tabular figures (`tnum`) for changing values and columns only; running text and large dates keep proportional figures. Use JetBrainsMono Nerd Font for code and terminal details. The clock uses a smaller seconds field on the same baseline as the time. It dims to 12% opacity behind centered overlays and when a side panel reaches the clock on that monitor.
 
 | Role | Size | Weight |
 |---|---|---|
@@ -165,6 +166,6 @@ Dayline, Messages, the player and password dialogs use 20 px corners. Text field
 ## Interaction
 
 - Use `#0071E3` for primary buttons with white labels, `#0065CD` on hover and `#005BB5` on press. Secondary buttons use 10% white and rise to 16% on hover.
-- Keep fields quiet at rest. Use the 2 px `@focus` ring for keyboard navigation and focused entries. Show invalid input with `@critical` and an explanation beside the field.
+- Keep fields quiet at rest. Use the 2 px `@focus` ring for keyboard navigation and focused entries; it follows the shape it surrounds, round on round buttons. Show invalid input with `@critical` and an explanation beside the field.
 - Let Tab and Shift+Tab reach nested actions in rows. Esc returns one level at a time. Use the shared `Confirm` control for deletions, replacing a named preset and disruptive power actions.
 - Keep changes of state brief. Use the curve `cubic-bezier(0.32, 0.72, 0, 1)` and respect the GTK animation setting. With animations off, meters and selection indicators jump to the new value. The clock, playback position and notification countdown still show elapsed time.

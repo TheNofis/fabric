@@ -187,7 +187,7 @@ class ControlWindow(BarPanel):
 
         # notifications and Focus in one tile: the disc silences popups, the tile opens the center
         self.inbox, self.focus_glyph, inbox_title, self.inbox_detail = tile(lambda *_: self.open_center(), lambda *_: self.toggle_focus(), drill=True)
-        self.focus_glyph.set_text("󰽥")
+        self.focus_glyph.set_text("󰤄")
         inbox_title.set_text("Notifications")
 
         # the radios pair up, then the phone and what it shows here; one grid keeps both rows on identical columns

@@ -201,12 +201,18 @@ class PopupScroll(ScrolledWindow):
         self.set_max_content_height(height)
         self.set_can_focus(False)
 
+    def do_get_request_mode(self) -> Gtk.SizeRequestMode:
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH  # GTK caches the mode of a list that was still empty
+
     def do_get_preferred_height(self) -> tuple[int, int]:
         _, height = Gtk.ScrolledWindow.do_get_preferred_height(self)
         return height, height
 
     def do_get_preferred_height_for_width(self, width: int) -> tuple[int, int]:
-        _, height = Gtk.ScrolledWindow.do_get_preferred_height_for_width(self, width)
+        # GTK's viewport drops the width, so text that wraps only at its natural width would leave a blank line below
+        _, height = self.get_child().get_child().get_preferred_height_for_width(width)
+        limit = self.get_max_content_height()
+        height = height if limit < 0 else min(height, limit)
         return height, height
 
 

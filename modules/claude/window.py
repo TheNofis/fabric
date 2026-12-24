@@ -63,7 +63,7 @@ def claude_slot(usage: State, clock: ClockState, claude_panel: ClaudeWindow) -> 
     gauge = meter()
     gauge.set_hexpand(False)
     gauge.set_size_request(28, -1)
-    pct = text("", "value", "w-pct")
+    pct = text("", "value", "w-pct", xalign=0)
     left = text("", "muted")
     revealer = slide(left, "right")
     slot_stat = stat(ICON, gauge, pct, revealer)

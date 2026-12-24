@@ -9,7 +9,7 @@
 .display-link:hover { color: @fg; background-color: alpha(@fg, 0.10); }
 .display-link:active { background-color: @pressed; }
 .display-warmth trough { background-image: linear-gradient(to right, alpha(@warning, 0.85), @track); }
-.display-delete { color: @hint; min-width: 28px; margin: 0 -3px; border-radius: 6px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.display-delete { color: @faint; min-width: 28px; margin: 0 -3px; border-radius: 6px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .ui-row:hover .display-delete, .display-delete:focus { color: @muted; }
 .ui-row .display-delete:hover { color: @critical; background-color: alpha(@critical, 0.14); }
 .ui-row .display-delete.armed { color: white; background-color: @critical_fill; padding: 0 6px; }

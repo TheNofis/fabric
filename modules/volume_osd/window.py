@@ -20,16 +20,16 @@ class VolumeOSD(OverlayWindow):
     def __init__(self, monitor: Monitor, audio: JsonState, keyboard: KeyboardState, backlight: BacklightState, battery: BatteryState, tether: State):
         # an indicator only: the window never takes focus and closes after 1.5s
         self.icon = text("󰕾", "volume-osd-icon", "volume-osd-glyph")
-        self.percent = text("0%", "volume-osd-percent")
+        self.percent = text("0%", "volume-osd-percent", xalign=1)
         self.scale = meter("volume-osd-meter")
         self.timer = 0
         self.volume_row = Box(spacing=8, h_expand=True, children=[self.icon, self.scale, self.percent])
         self.light_icon = text("󰃠", "volume-osd-icon", "volume-osd-glyph")
-        self.light_percent = text("0%", "volume-osd-percent")
+        self.light_percent = text("0%", "volume-osd-percent", xalign=1)
         self.light_scale = meter("volume-osd-meter")
         self.brightness_row = Box(spacing=8, h_expand=True, children=[self.light_icon, self.light_scale, self.light_percent])
         self.power_icon = text("󰂄", "volume-osd-icon", "volume-osd-glyph")
-        self.power_percent = text("0%", "volume-osd-percent")
+        self.power_percent = text("0%", "volume-osd-percent", xalign=1)
         self.power_scale = meter("volume-osd-meter")
         self.power_row = Box(spacing=8, h_expand=True, children=[self.power_icon, self.power_scale, self.power_percent])
         self.plugged = None
@@ -65,6 +65,7 @@ class VolumeOSD(OverlayWindow):
         self.scale.set_fraction(min(volume, 100) / 100)
         flag(self.scale, "dim", muted)
         flag(self.scale, "warn", volume > 100 and not muted)  # boost past 100% (the volume keys cap at 200%)
+        flag(self.percent, "warn", volume > 100 and not muted)
 
     def update_brightness(self, value: int | None) -> None:
         value = value or 0

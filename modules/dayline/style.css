@@ -9,6 +9,8 @@
 .dayline.compact { padding: 12px 20px; }
 .dayline.compact .dayline-next { margin-top: 2px; }
 .dayline-next { margin-top: 12px; }
+/* the first label, not its pill, lines up with the month below */
+.dayline-tab-scroll { margin: 0 -10px; }
 .dayline-section { color: @muted; font-size: 12px; font-weight: 600; }
 .dayline-day { min-width: 330px; }
 .dayline-day scrolledwindow { background-color: transparent; }
@@ -25,7 +27,7 @@
 .dayline-text { color: @fg; font-size: 13px; }
 .dayline-next .dayline-text { font-size: 12px; }
 .dayline-note.past .dayline-text, .dayline-note.past .dayline-when { color: @hint; }
-.dayline-delete { color: @hint; min-width: 24px; min-height: 24px; border-radius: 999px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.dayline-delete { color: @faint; min-width: 24px; min-height: 24px; border-radius: 999px; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-note:hover .dayline-delete, .dayline-note.editing .dayline-delete, .dayline-delete:focus { color: @muted; }
 .dayline-delete:hover { color: @critical; background-color: alpha(@critical, 0.14); }
 .dayline-delete:active { background-color: @pressed; }
@@ -44,8 +46,8 @@
 .dayline-check:hover { color: @fg; background-color: alpha(@fg, 0.10); }
 .dayline-check:active { background-color: @pressed; }
 .dayline-note.done .dayline-check { color: @focus; }
-.dayline-note.done .dayline-text { text-decoration-line: line-through; color: @hint; }
-.dayline-note.done .dayline-when, .dayline-note.done .dayline-desc { color: @hint; }
+.dayline-note.done .dayline-text { text-decoration-line: line-through; color: @faint; }
+.dayline-note.done .dayline-when, .dayline-note.done .dayline-desc { color: @faint; }
 .dayline-desc { color: @muted; font-size: 12px; margin-top: 2px; }
 .dayline-mark-priority { color: @muted; font-size: 12px; font-weight: 800; letter-spacing: -0.03em; }
 .dayline-mark-priority.p5 { color: @fg; }
@@ -60,7 +62,7 @@
 .dayline-note.overdue .dayline-when { color: @critical; font-weight: 500; }
 .dayline-note.overdue .dayline-check { color: alpha(@critical, 0.70); }
 .dayline-note.overdue .dayline-check:hover { color: @critical; background-color: alpha(@critical, 0.16); }
-.dayline-note.done .dayline-mark-priority, .dayline-note.done .dayline-mark-flag { color: @hint; }
+.dayline-note.done .dayline-mark-priority, .dayline-note.done .dayline-mark-flag { color: @faint; }
 /* "No date": a section heading that is also a target, like a day cell. */
 .dayline-undated { margin: 8px 0 2px; min-height: 26px; padding: 0 8px; border-radius: 10px; outline-offset: -2px; color: @muted; background-color: transparent; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1), color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .dayline-undated label { font-size: 12px; font-weight: 600; }
@@ -81,11 +83,12 @@
 .dayline-tab.active:hover { background-color: alpha(@fg, 0.06); }
 .dayline-tab-thumb { background-color: alpha(@fg, 0.14); border-radius: 8px; }
 .dayline-list-dot { color: @muted; font-size: 8px; }
+.dayline-note .dayline-list-dot { margin-top: 4px; }  /* the middle of the note's first line */
 
 /* Composer: the password pill (ui.css) at panel scale; time is a quiet mono field at the end. */
 .dayline-input { padding: 8px 14px; }
 .dayline-time-entry { color: @fg; caret-color: @focus; font-size: 12px; padding-left: 10px; border-left: 1px solid @border; }
-.dayline-caption { color: @muted; font-size: 12px; padding: 0 2px; }
+.dayline-caption { color: @muted; font-size: 12px; }
 .dayline-caption.failed { color: @critical; }
 .dayline-time-entry:disabled { color: alpha(@fg, 0.45); }
 .dayline-desc-entry { color: @muted; caret-color: @focus; font-size: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid @card_border; }
@@ -95,7 +98,8 @@
 .dayline-prio label { font-size: 12px; font-weight: 700; }
 .dayline-prio:hover, .dayline-chip:hover { color: @fg; background-color: alpha(@fg, 0.10); }
 .dayline-prio:active, .dayline-chip:active { background-color: @pressed; }
-.dayline-prio.set { color: @fg; }
+.dayline-prio.set { color: @fg; background-color: alpha(@fg, 0.20); }  /* low is one "!" too: the fill tells it from none */
+.dayline-prio.set:hover { background-color: alpha(@fg, 0.26); }
 .dayline-chip-title { font-size: 12px; font-weight: 500; }
 .dayline-chip.moved { color: @fg; background-color: alpha(@accent, 0.22); }
 /* Time picker: 24 hours in two rows, quarter hours below; the picked slot is a neutral fill,

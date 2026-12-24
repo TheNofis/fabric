@@ -7,6 +7,8 @@
 @define-color fg #E1E2EA;
 @define-color muted alpha(#E1E2EA, 0.90);
 @define-color hint alpha(#E1E2EA, 0.88);  /* placeholders & secondary hints */
+@define-color placeholder_text_color alpha(#E1E2EA, 0.88);  /* GTK3 looks this name up for native placeholders */
+@define-color faint alpha(#E1E2EA, 0.60);  /* what repeats in every row or is over: delete marks, done notes, other months */
 @define-color icon alpha(#E1E2EA, 0.90);
 @define-color border alpha(white, 0.10);  /* dividers inside a surface */
 @define-color accent #0A84FF;

@@ -14,7 +14,7 @@ def big_value() -> Label:
 
 def amount(value: object, unit: str) -> str:
     """Big number with a smaller, dimmed unit: '6.2 GB'."""
-    return f'{value}<span font_size="55%" fgalpha="64%"> {unit}</span>'
+    return f'<span font_features="tnum">{value}</span><span font_size="55%" fgalpha="64%"> {unit}</span>'
 
 
 def check(on: bool = True) -> Label:

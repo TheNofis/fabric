@@ -89,6 +89,7 @@ class NotificationHub:
             button.set_valign(Gtk.Align.CENTER)
         # the bar already shows the clock: the head names the panel and how much is in it
         self.count_label = text("", "notification-center-count", xalign=0)
+        self.count_label.set_no_show_all(True)
         history_scroll = PopupScroll(self.history, -1)
         center_body = Box(
             orientation="v",
@@ -175,6 +176,7 @@ class NotificationHub:
         self.clear_button.set_sensitive(bool(self.records))
         senders = len({record.app for record in self.records})
         self.count_label.set_text(f"{len(self.records)} from {senders} app{'s' if senders > 1 else ''}" if self.records else "")
+        self.count_label.set_visible(bool(self.records))  # empty, it would push the title off the buttons' line
 
     def stack(self, records: list[NotificationRecord]) -> Box:
         key = (records[0].app, records[0].title)

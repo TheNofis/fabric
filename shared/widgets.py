@@ -254,7 +254,7 @@ def battery_level(percent: int, draining: bool = True) -> str:
 
 
 def volume_text(volume: int, muted: bool) -> str:
-    return "off" if muted else f"{volume}%"
+    return "Off" if muted else f"{volume}%"
 
 
 def hover_reveal(child: Gtk.Widget, revealer: Revealer, **kwargs: Any) -> EventBox:

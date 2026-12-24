@@ -21,5 +21,5 @@
 .phone-row-icon { color: @icon; font-size: 16px; min-width: 18px; }
 .phone-row-title { color: @fg; font-size: 13px; }
 .phone-mark { color: @muted; font-size: 12px; }
-.phone-mark.ready { color: @focus; font-size: 16px; }
+.phone-mark.ready { color: @focus; font-size: 16px; min-width: 16px; }
 .phone-mark.ready.count { color: @fg; font-size: 12px; font-weight: 600; }  /* "3 unread": a count, not a check */

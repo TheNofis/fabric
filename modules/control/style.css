@@ -50,17 +50,18 @@
 .cc-music-button label { font-size: 21px; }
 .cc-music-button { margin: 0; min-width: 32px; min-height: 32px; }
 
-/* a module's header is the way into its page: the whole row is the target, the chevron lights up */
+/* a module's header is the way into its page: the whole row is the target, the chevron lights up.
+   A chevron fills a third of its cell: the margins put the drawing itself on the column. */
 .cc-head { margin: 0 -6px; padding: 3px 6px; min-height: 18px; border-radius: 6px; transition: background-color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-head:hover { background-color: alpha(@fg, 0.06); }
 .cc-head:active { background-color: @pressed; }
-.cc-chevron { color: @muted; font-size: 15px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.cc-chevron { margin: 0 -5px; color: @muted; font-size: 15px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-head:hover .cc-chevron, .cc-tile:hover .cc-chevron { color: @fg; }
 
 /* a page: its title is the way back (macOS Control Center), then the page's own panel layout */
 .cc-page .ui-panel { min-width: 0; padding-top: 10px; }
 .cc-back { margin: 0 10px; padding: 6px; border-radius: 10px; }
-.cc-back-icon { color: @muted; font-size: 18px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
+.cc-back-icon { margin: 0 -6px; color: @muted; font-size: 18px; transition: color 160ms cubic-bezier(0.32, 0.72, 0, 1); }
 .cc-back:hover .cc-back-icon { color: @fg; }
 .cc-page-title { color: @fg; font-size: 15px; font-weight: 600; }
 .compact .cc-tile { padding: 5px 12px; }
@@ -71,7 +72,7 @@
 .compact .ui-row { min-height: 24px; padding: 2px 8px; }
 
 /* Center the variable-width glyphs on the same 32px spacing as the tray icons. */
-.bar-button.cc-slot { padding: 0 9px; }
+.bar-button.cc-slot { padding: 0 9px; margin: 4px -9px; }
 .cc-slot .icon { min-width: 22px; }
 .cc-slot .alert { color: @critical; }
 .cc-slot .warn { color: @warning; }

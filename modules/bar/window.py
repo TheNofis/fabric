@@ -193,10 +193,10 @@ class Bar(MonitorWindow):
         notifications: Any,
     ):
         compact = monitor.width < 1280
-        temp = text("0°", "value", "w-temp")
+        temp = text("0°", "value", "w-temp", xalign=0)
         temp_stat = stat("󰔏", temp)
-        cpu = text("0%", "value", "w-pct")
-        used = text("0.0G", "value", "w-ram")
+        cpu = text("0%", "value", "w-pct", xalign=0)
+        used = text("0.0G", "value", "w-ram", xalign=0)
         total = text("", "muted")
         memory_revealer = slide(total, "right")
         memory_btn = cursor(Button(
