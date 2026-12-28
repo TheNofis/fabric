@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from services import hyprland
 
+PRIMARY = "N2708HZ"  # model of the main monitor (DP-1): GTK 3 does not expose connector names
+
 
 @dataclass(frozen=True)
 class Monitor:
@@ -25,6 +27,11 @@ def hyprland_monitors(value: list[dict]) -> list[Monitor]:
     ]
 
 
+def primary_first(monitors: list[Monitor]) -> list[Monitor]:
+    """Single-output windows open on monitors[0]; without PRIMARY the order stays."""
+    return sorted(monitors, key=lambda m: not m.name.startswith(PRIMARY))
+
+
 def read_monitors() -> list[Monitor]:
     if "driftwm" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"):
         from gi.repository import Gdk
@@ -36,10 +43,13 @@ def read_monitors() -> list[Monitor]:
             rect = output.get_geometry()
             name = f"{output.get_model() or 'output'}-{index}"
             monitors.append(Monitor(name, rect.width, rect.height, rect.x, rect.y))
-        return monitors
+        return primary_first(monitors)
     return hyprland_monitors(hyprland.query("monitors") or [])
 
 
 def check() -> None:
     assert hyprland_monitors([{"name": "DP-1", "width": 2560, "height": 1440, "scale": 1.25, "x": 1920, "y": 0},
                               {"name": "HDMI-A-1", "width": 1920, "height": 1080, "scale": 1, "x": 0, "y": 0, "disabled": True}]) == [Monitor("DP-1", 2048, 1152, 1920, 0)]
+    hdmi, main = Monitor("LG FHD-0", 1920, 1080, 0, 0), Monitor(f"{PRIMARY}-1", 1920, 1080, 1920, 0)
+    assert primary_first([hdmi, main]) == [main, hdmi]
+    assert primary_first([hdmi]) == [hdmi]
