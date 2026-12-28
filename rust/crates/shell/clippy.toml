@@ -1,0 +1,9 @@
+# colours come from shell_ui::Tokens
+disallowed-methods = [
+    { path = "iced::Color::from_rgb", reason = "take a role from Tokens" },
+    { path = "iced::Color::from_rgba", reason = "take a role from Tokens" },
+    { path = "iced::Color::from_rgb8", reason = "take a role from Tokens" },
+    { path = "iced::Color::from_rgba8", reason = "take a role from Tokens" },
+    { path = "iced::Color::from_linear_rgba", reason = "take a role from Tokens" },
+]
+disallowed-macros = [{ path = "iced::color", reason = "take a role from Tokens" }]

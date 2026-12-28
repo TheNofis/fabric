@@ -1,0 +1,15 @@
+[package]
+name = "shell-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+iced.workspace = true
+image.workspace = true
+softbuffer = { version = "0.4.8", default-features = false } # ours, see [patch] in the workspace
+
+[dev-dependencies]
+iced_test.workspace = true
+
+[lints]
+workspace = true

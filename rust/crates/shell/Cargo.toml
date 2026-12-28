@@ -1,0 +1,21 @@
+[package]
+name = "fabric-shell"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+iced.workspace = true
+iced_layershell = { version = "0.19", default-features = false }
+image.workspace = true
+jiff = "0.2"
+shell-core = { path = "../core" }
+shell-ui = { path = "../ui" }
+tokio.workspace = true
+winit-core = "=0.31.0-beta.2" # iced_layershell 0.19.1 does not compile with a newer beta
+zbus.workspace = true
+
+[dev-dependencies]
+iced_test.workspace = true
+
+[lints]
+workspace = true

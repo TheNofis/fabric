@@ -1,4 +1,5 @@
 .venv/
+rust/target/
 __pycache__/
 nohup.out
 graphify-out/
