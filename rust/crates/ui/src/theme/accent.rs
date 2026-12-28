@@ -1,4 +1,4 @@
-//! One accent hue from the wallpaper, every tone placed by relative luminance (port of ../../../../../shared/accent.py).
+//! One accent hue from the wallpaper, every tone placed by relative luminance (port of shared/accent.py from the `python` branch).
 
 use super::Tokens;
 use iced::Color;

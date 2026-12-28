@@ -1,9 +1,0 @@
-/* Bluetooth page: the network page's grammar. A connected accessory carries the row fill and the
-   accent check, and there can be several, so each keeps its own fill instead of the gliding thumb.
-   Battery is a muted number, never a colored gauge; the switch is the only accent fill. */
-.ui-row.bt-on { color: @fg; background-color: @selected; }
-.ui-row.bt-on:hover { background-color: alpha(@fg, 0.16); }
-.ui-row.bt-on:active { background-color: @pressed; }
-.ui-row.bt-on .ui-row-title { font-weight: 500; }
-.bt-empty { margin-top: -2px; }
-.bt-sections { margin: 0 -10px; padding: 0 10px; }

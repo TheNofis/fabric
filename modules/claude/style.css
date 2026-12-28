@@ -1,4 +1,0 @@
-/* Claude limits: sysmon's rings (orange once the API warns, red at the cap); the white tick is even pace for the window. */
-.warn .icon, .warn .value { color: @warning; }
-.ui-big.alert { color: @critical; }
-.ui-stat-value.warn { color: @warning; }

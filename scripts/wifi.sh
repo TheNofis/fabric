@@ -1,4 +1,4 @@
-# sourced by network.sh and hotspot.sh: saved_wifi [--active] prints uuid:ssid of client Wi-Fi profiles
+# sourced by hotspot.sh: saved_wifi [--active] prints uuid:ssid of client Wi-Fi profiles
 # (a profile's name may differ from its SSID, and AP/hotspot profiles are excluded).
 saved_wifi() {
   set -- $(nmcli -t -f UUID,TYPE connection show "$@" | awk -F: '$2 == "802-11-wireless" { print $1 }')

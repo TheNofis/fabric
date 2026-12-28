@@ -1,28 +1,47 @@
 # Fabric shell
 
-Десктоп-шелл для Hyprland (Wayland / gtk-layer-shell) на [Fabric](https://github.com/Fabric-Development/fabric): стеклянный macOS-подобный бар,
-лаунчер вместо rofi, календарь, заметки Dayline, музыка, звук, сеть, системный монитор, лимиты Claude,
-уведомления, голосовой ввод и диалоги пароля.
+Десктоп-шелл для driftwm и Hyprland на Rust (`iced`, layer-shell): бар, центр управления, лаунчер, календарь,
+заметки Dayline, сообщения iPhone, плеер, системный монитор, лимиты Claude, уведомления, голосовой ввод,
+диалоги пароля и часы на обоях.
 
-![Рабочий стол с часами и открытым центром управления](screenshots/desktop-mock.png)
+Прежняя версия на Python и GTK лежит в ветке [`python`](https://github.com/TheNofis/fabric/tree/python).
 
-[Панель поверх терминала](screenshots/control-glass.png) · [Верхний бар](screenshots/bar-brightness-mock.png) · [Обои из примера](themes/wallpapers/coast.png) · [Сравнение десяти фонов](screenshots/wallpapers-mock.png) · [Обзор интерфейса](UI-REVIEW.md)
+## Установка
 
-Снимки интерфейса в этом README сделаны в GTK с `FABRIC_MOCK=1`. Mock-режим подставляет
-стабильные значения для CPU/RAM/GPU, сети, звука, музыки, Claude, рабочих пространств, календаря,
-уведомлений и голосового OSD.
+Нужны Rust, шрифты Inter и JetBrainsMono Nerd Font (обычный `Inter`, не вариативный), `pipewire` (`wpctl`, `pactl`),
+NetworkManager, `foot`, `chromium`, `copyq`, `wl-clipboard`, `wtype` и `uv` для голосового ввода.
+
+```sh
+git clone https://github.com/TheNofis/fabric ~/.config/fabric
+cd ~/.config/fabric/rust
+cargo build --release
+target/release/fabric-shell run          # run --mock: на выдуманных данных
+```
+
+В Hyprland шелл запускает и перезапускает `launch.sh`. Размытие под панелями рисует композитор: включите его
+для слоёв `fabric-.*`, кроме `fabric-desktop-clock.*`.
+
+Для синхронизации Dayline с iCloud нужен Python с `pyicloud`, без него заметки остаются локальными:
+
+```sh
+python -m venv ~/.config/fabric/.venv
+~/.config/fabric/.venv/bin/pip install -r ~/.config/fabric/requirements.txt
+```
+
+## Настройка
+
+`~/.config/fabric-shell/config.toml`: главный монитор, акцент, прозрачность, шрифт. Файл не обязателен, все ключи со значениями
+по умолчанию есть в [`rust/config.example.toml`](rust/config.example.toml). `fabric-shell check` проверяет его.
+
+## Команды
+
+| Команда | Что делает |
+|---|---|
+| `action.sh <действие>` | для горячих клавиш: `toggle-launcher`, `toggle-control`, `toggle-notifications`, `toggle-calendar`, `toggle-dayline`, `toggle-messages`, `toggle-voice`, `toggle-music`, `toggle-sysmon`, `show-volume-osd`, `brightness-up`, `brightness-down` |
+| `askpass.sh` | `SSH_ASKPASS`: пароли `ssh`, `ssh-add` и `git` спрашивает диалог шелла |
+| `fabric-shell mcp` | Dayline для ИИ-клиентов: `claude mcp add -s user dayline -- ~/.config/fabric/rust/target/release/fabric-shell mcp` |
 
 ## Лаунчер
-
-`Super+D` открывает поиск. Под пустым полем видны режимы поиска и часто запускаемые приложения. Нажмите на режим или введите его префикс. В списке результатов стрелки и Tab меняют выбор, Enter запускает действие.
-
-| Пустой | Приложения | Калькулятор |
-|---|---|---|
-| ![](screenshots/launcher-empty.png) | ![](screenshots/launcher-apps.png) | ![](screenshots/launcher-calc.png) |
-
-| Сайты | SSH-хосты | Эмодзи |
-|---|---|---|
-| ![](screenshots/launcher-sites.png) | ![](screenshots/launcher-ssh-mock.png) | ![](screenshots/launcher-emoji.png) |
 
 | Ввод | Результат |
 |---|---|
@@ -52,78 +71,18 @@ ssh = "dev@build.example"
 
 Файл перечитывается при каждом открытии лаунчера, перезапуск не нужен.
 
-## Панели и окна
+## Устройство
 
-Нажмите на часы, чтобы открыть календарь, или на статистику слева, чтобы открыть системный монитор.
-Группа значков справа открывает центр управления (`Super+S`). Нажатие на круглый значок Wi-Fi
-или Bluetooth переключает связь, на название — открывает настройки. Колесо над группой значков
-регулирует громкость. Tab и Shift+Tab перемещают фокус между плитками и их кнопками.
-Esc закрывает форму, возвращает на предыдущий экран и затем закрывает панель.
+Код в [`rust/`](rust), устройство описано в [`rust/ARCHITECTURE.md`](rust/ARCHITECTURE.md), вид и правила интерфейса в
+[`rust/DESIGN.md`](rust/DESIGN.md). Тесты: `cargo test --workspace` в `rust/`. В `scripts/` лежат помощники, которые шелл запускает сам:
+iCloud, голос, точка доступа iPhone.
 
-| Центр управления | Bluetooth | Экран |
-|---|---|---|
-| ![](screenshots/control-mock.png) | ![](screenshots/bluetooth-mock.png) | ![](screenshots/display-mock.png) |
+## Палитра Graphite
 
-| Календарь | Системный монитор | Claude: 5-часовое и недельное окно |
-|---|---|---|
-| ![](screenshots/calendar-mock.png) | ![](screenshots/system-monitor-mock.png) | ![](screenshots/claude-mock.png) |
+[Локальные профили](themes/graphite/README.md) меняют плотность фона терминала, переписки и Discord. Цвета самого шелла
+задаёт `config.toml`, не они.
 
-| Dayline (`Super+C`) | Звук | Сеть |
-|---|---|---|
-| ![](screenshots/dayline-mock.png) | ![](screenshots/sound-mock.png) | ![](screenshots/network-mock.png) |
-
-Dayline хранит заметки локально, поддерживает время, приоритеты, повторения и двустороннюю синхронизацию
-с iCloud Reminders. Без iCloud заметки работают локально.
-
-| Музыка (`Super+M`) | Уведомления и центр (`Super+N`) | Голосовой ввод (`Super+V`) |
-|---|---|---|
-| ![](screenshots/music-mock.png) | ![](screenshots/notification-center-mock.png) | ![](screenshots/voice-mock.png) |
-
-В плеере пробел управляет воспроизведением, стрелки ← и → перематывают трек на пять секунд.
-В центре уведомлений Tab переводит фокус на доступные действия, Enter и пробел запускают выбранное.
-
-| iPhone | Сообщения | Буфер обмена |
-|---|---|---|
-| ![](screenshots/phone-mock.png) | ![](screenshots/messages-mock.png) | ![](screenshots/launcher-clipboard.png) |
-
-| Popup-уведомления | Пароль polkit/keyring |
-|---|---|
-| ![](screenshots/notifications.png) | ![](screenshots/auth.png) |
-
-Голосовой OSD не забирает фокус: распознанные фразы печатаются в активное поле. Модель `faster-whisper`
-запускается отдельным `uv`-скриптом и использует CUDA при наличии, иначе CPU.
-
-Окно пароля (`modules/auth/`) заменяет три системных диалога:
-
-- **polkit** — когда `pkexec`, `systemctl`, GParted и другие операции просят права;
-- **gnome-keyring** — разблокировка и создание связки ключей при запуске приложений;
-- **SSH askpass** — парольная фраза ключа и подтверждения для `ssh`, `ssh-add` и `git`.
-
-## Установка
-
-Системные пакеты: `python` 3.14, `gtk3`, `gtk-layer-shell`, `python-gobject`, `pipewire` (`wpctl`, `pactl`), `lm_sensors`,
-`jq`, `copyq`, `foot`, `chromium`, `wl-clipboard`, `wtype`, `hyprlock`, `hyprsunset`, шрифты Inter и JetBrainsMono Nerd Font.
-
-Для эффекта стекла включите размытие Hyprland для слоёв `fabric-.*`. Порог `ignore_alpha` должен
-быть ниже непрозрачности самого лёгкого слоя стекла. На снимках использован порог 0,1. Исключите из размытия
-слои `fabric-desktop-clock.*` и `fabric-backdrop.*`. Обои из примера устанавливаются отдельно.
-
-```sh
-python -m venv ~/.config/fabric/.venv
-~/.config/fabric/.venv/bin/pip install -r ~/.config/fabric/requirements.txt
-~/.config/fabric/.venv/bin/python ~/.config/fabric/config.py --check
-~/.config/fabric/launch.sh
-```
-
-Хоткеи вызывают `action.sh <action>`:
-
-- `toggle-launcher`, `toggle-dayline`, `toggle-messages`, `toggle-voice`, `toggle-notifications`, `toggle-music`, `toggle-control`, `show-volume-osd`.
-
-### Смешанная палитра Graphite
-
-[Локальные профили и сравнение](themes/graphite/README.md) позволяют отдельно подобрать плотность фона для кода, переписки и панели. В профиле M непрозрачность Foot составляет 72%, верхней панели Fabric 48%, всплывающих окон 69%.
-
-### Тема Discord
+## Тема Discord
 
 Для **Discord Phoenix с Sunbird** установите [Fabric Graphite](themes/discord/phoenix/fabric.theme.css) в каталог тем и выберите её в Sunbird. Из корня проекта в Linux выполните
 
@@ -137,7 +96,7 @@ install -Dm644 themes/discord/phoenix/fabric.theme.css ~/.local/share/discord-ph
 
 Для **Vesktop с Vencord** используйте [версию с горизонтальным списком серверов](themes/discord/fabric.theme.css). Включите прозрачность окна в Vencord. Эта версия задаёт прозрачность фона в CSS.
 
-### Тема Telegram и AyuGram
+## Тема Telegram и AyuGram
 
 Скрипт `themes/telegram/build.sh` собирает `themes/telegram/fabric.tdesktop-theme`. В разделе «Настройки чатов» откройте «Фон чата», нажмите «Выбрать из файла» и выберите собранную тему. В английском интерфейсе это **Chat wallpaper → Choose from file → Keep changes**.
 
@@ -154,29 +113,3 @@ install -Dm644 themes/discord/phoenix/fabric.theme.css ~/.local/share/discord-ph
 [Патч](themes/telegram/ayugram-7.2.9.patch) применяется через `git apply` в корне распакованных [исходников AyuGram 7.2.9](https://github.com/AyuGram/AyuGramDesktop/releases/tag/v7.2.9). Для этой сборки использован `libtg_owt 1:r513.a9d098a-1`. Версия r572 несовместима с интерфейсом звонков этого релиза.
 
 Меню и ссылки открывают клиент через [скрипт запуска](themes/telegram/launch-ayugram). После обновления пакета `ayugram-desktop-bin 7.2.9-1` он автоматически выбирает `/usr/bin/AyuGram`. Чтобы вернуться к системной версии раньше, выйдите из AyuGram через трей, выполните `chmod -x ~/.local/opt/ayugram-fabric/AyuGram` и откройте приложение из меню. Для возврата к локальной сборке замените `-x` на `+x`.
-
-### Mock-режим для снимков
-
-В отдельном worktree или на стенде без реальных источников данных:
-
-```sh
-FABRIC_MOCK=1 ./launch.sh
-```
-
-Режим не запускает системные скрипты, не обращается к сети и не использует микрофон; данные находятся в
-`services/mock.py`.
-
-Проверки изоляции, перезапуска и MCP выполняются из корня проекта. Тест окон использует X11 и имитирует вызовы layer-shell.
-
-```sh
-FABRIC_MOCK=1 ~/.config/fabric/.venv/bin/python test_mock.py
-FABRIC_MOCK=1 G_DEBUG=fatal-criticals ~/.config/fabric/.venv/bin/python test_wayland.py
-.venv/bin/python test_launch.py
-.venv/bin/python test_mcp.py
-```
-
-## Устройство
-
-`config.py` собирает модули из `modules/`: каждый — папка с классом `Module` (окна, логика, стили),
-данные берутся из `services/`, окна строятся на `shared/` (базовые окна, UI-кит). `style.css` — порядок
-подключения стилей, токены — `DESIGN.md` / `styles/tokens.css`. Подробно — в [ARCHITECTURE.md](ARCHITECTURE.md).
