@@ -84,7 +84,7 @@ iCloud, голос, точка доступа iPhone.
 
 ## Тема Discord
 
-Для **Discord Phoenix с Sunbird** установите [Fabric Graphite](themes/discord/phoenix/fabric.theme.css) в каталог тем и выберите её в Sunbird. Из корня проекта в Linux выполните
+Для **Discord Phoenix с Sunbird** установите [Fabric Glass](themes/discord/phoenix/fabric.theme.css) в каталог тем и выберите её в Sunbird. Из корня проекта в Linux выполните
 
 ```sh
 install -Dm644 themes/discord/phoenix/fabric.theme.css ~/.local/share/discord-phoenix/sunbird/themes/fabric.theme.css

@@ -1,8 +1,8 @@
 /**
- * @name Fabric Graphite
+ * @name Fabric Glass
  * @author TheNofis
- * @version 3.1.0
- * @description Fabric for Discord Phoenix and Sunbird. Inter, frosted graphite and pastel accents.
+ * @version 4.0.0
+ * @description Fabric for Discord Phoenix and Sunbird. Inter on dark glass, white for what is on.
  * @mode dark
  * @source https://github.com/TheNofis/fabric
  */
@@ -11,31 +11,31 @@
 @font-face { font-family: "gg sans mono"; src: local("JetBrainsMono Nerd Font"); }
 
 :root {
-    /* Hyprland blends the whole Phoenix window at 87%, including text. */
-    --bg-primary: #31323D;
+    /* The compositor blends the whole Phoenix window at 87%, including text. */
+    --bg-primary: #1A1A1D;
     --bg-secondary: var(--bg-primary);
     --bg-tertiary: var(--bg-primary);
-    --bg-elevated: #383B49;
+    --bg-elevated: #26262A;
 
     /* Compensate for the compositor blending labels and buttons with the wallpaper too. */
-    --text-normal: #ECECF4;
+    --text-normal: #FAFAFC;
     --text-muted: #D1D1DF;
     --text-subtle: #CBCDDC;
     --ui-border-color: rgb(255 255 255 / 8%);
     --accent-color: #004C99;
     --radius-scale: 1.25;
 
-    --fb-sidebar: #252732;
-    --fb-header: #353745;
-    --fb-card: rgb(255 255 255 / 6%);
-    --fb-hover: rgb(255 255 255 / 10%);
-    --fb-selected: rgb(167 204 250 / 13%);
+    --fb-sidebar: #121215;
+    --fb-header: #202024;
+    --fb-card: rgb(255 255 255 / 8%);
+    --fb-hover: rgb(255 255 255 / 11%);
+    --fb-selected: rgb(255 255 255 / 15%);
     --fb-pressed: rgb(0 0 0 / 25%);
     --fb-track: rgb(255 255 255 / 20%);
-    --fb-accent: #0A84FF;
+    --fb-accent: #FFFFFF;
     --fb-hover-fill: #004E9D;
     --fb-pressed-fill: #004487;
-    --fb-focus: #82C4FF;
+    --fb-focus: #FFFFFF;
     --fb-link: #B4D3FF;
     --fb-critical: #F4B1AD;
     --fb-danger: #990911;
@@ -99,7 +99,7 @@
     --input-placeholder-text-default: var(--text-subtle);
     --input-text-default: var(--text-normal);
     --input-icon-default: var(--text-muted);
-    --channeltextarea-background: #383B49;
+    --channeltextarea-background: #26262A;
     --channel-text-area-placeholder: var(--text-subtle);
     --chat-input-background: var(--fb-card);
     --chat-input-icon-default-tint: var(--text-muted);
