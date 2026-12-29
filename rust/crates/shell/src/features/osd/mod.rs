@@ -190,7 +190,7 @@ impl Osd {
             container(label(layout.to_uppercase(), size::BODY, weight, color, t)).center(Fill).into()
         });
         let caps = cx.world.keyboard.is_some_and(|keyboard| keyboard.caps)
-            .then(|| container(pill(label("CAPS", size::SMALL, Weight::Bold, t.ink, t), t.info)).padding([0, 6]));
+            .then(|| container(pill(label("CAPS", size::SMALL, Weight::Bold, t.ink, t), t.accent_fill)).padding([0, 6]));
         let row = row![container(glide(names.collect(), active, t.accent_fill, RADIUS - INSET)).width(Fill)].push(caps).align_y(Center);
         panel(row, RADIUS, INSET, t)
     }

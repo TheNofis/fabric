@@ -21,7 +21,7 @@ impl Launcher {
         }
         if !self.items.is_empty() {
             let rows = self.items.iter().enumerate().map(|(index, item)| self.row(index, item, t)).collect();
-            let rows = glide(rows, Some(self.selected), t.accent_fill, BLOCK).vertical().spacing(2.0).version(self.list);
+            let rows = glide(rows, Some(self.selected), t.selected, BLOCK).vertical().spacing(2.0).version(self.list);
             let border = t.card_border;
             let list = column![
                 rule::horizontal(1).style(move |_| rule::Style { color: border, radius: 0.0.into(), fill_mode: rule::FillMode::Full, snap: true }),
@@ -36,7 +36,6 @@ impl Launcher {
     fn row<'a>(&self, index: usize, item: &'a Item, t: &Tokens) -> Element<'a, Message> {
         let selected = index == self.selected;
         let armed = selected && self.armed;
-        let t = &if selected && !armed { t.on_color() } else { *t };
         let color = |color| if armed { Color::WHITE } else { color };
         let title = if armed { format!("{} · Click again or press Enter to confirm", item.label) } else { item.label.clone() };
         let mut text = column![line(title, 14.0, if selected { Weight::Semibold } else { Weight::Normal }, color(t.fg), t)].spacing(3).width(Fill);

@@ -456,11 +456,11 @@ mod tests {
         assert!(hover > 0.0 && hover < 0.1);
         assert!(bench.send(PRESS, (5.0, 5.0)));
         assert!(!bench.frame(now, (5.0, 5.0)));
-        assert_eq!(bench.alpha(), 0.03);
+        assert_eq!(bench.alpha(), 0.05);
         assert!(bench.send(RELEASE, (5.0, 5.0)));
         assert!(bench.frame(now, (5.0, 5.0)), "the release eases back");
         assert!(!bench.frame(now + MOTION, (5.0, 5.0)));
-        assert_eq!(bench.alpha(), 0.08);
+        assert_eq!(bench.alpha(), 0.11);
         assert!(!bench.send(moved((6.0, 5.0)), (6.0, 5.0)), "motion inside changes nothing");
     }
 

@@ -4,8 +4,8 @@
 primary = "DP-1"            # the main output; without it, the leftmost one
 
 [theme]
-accent = "#3F86F7"          # a colour, or "wallpaper": the hue of the wallpaper
-glass = "#1D1E21"           # the tint of the bar and the panels
-bar_opacity = 0.72          # below 1 the desktop shows through, blurred by the compositor
-panel_opacity = 0.78
+accent = "#FFFFFF"          # white, a colour, or "wallpaper": the hue of the wallpaper
+glass = "#121215"           # the tint of the bar and the panels
+bar_opacity = 0.42          # below 1 the desktop shows through, blurred by the compositor
+panel_opacity = 0.42
 font = "Inter"

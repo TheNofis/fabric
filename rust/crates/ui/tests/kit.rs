@@ -326,7 +326,7 @@ fn picture() {
         let bar = row![
             island(row![stat("󰔏", "57°"), stat("󰓅", "37%"), stat("󰍛", "10.2G"), digits("Thu 01 Oct", 13.0, Weight::Medium, t.muted, t), digits("10:30", 13.0, Weight::Semibold, t.fg, t)].spacing(18).align_y(iced::Alignment::Center), 20.0, t),
             island(glide(spaces, Some(selected), t.focus, 16.0).spacing(2.0), 5.0, t),
-            island(row![glyph("󰌌", 18.0, 20.0, t.icon, t), label("RU", 13.0, Weight::Medium, t.fg, t), pill(label("CAPS", 11.0, Weight::Bold, t.ink, t), t.info), stat("󰂁", "82%"), glyph("󰖩", 18.0, 20.0, t.icon, t), glyph("󰕾", 18.0, 20.0, t.icon, t)].spacing(10).align_y(iced::Alignment::Center), 20.0, t),
+            island(row![glyph("󰌌", 18.0, 20.0, t.icon, t), label("RU", 13.0, Weight::Medium, t.fg, t), pill(label("CAPS", 11.0, Weight::Bold, t.ink, t), t.accent_fill), stat("󰂁", "82%"), glyph("󰖩", 18.0, 20.0, t.icon, t), glyph("󰕾", 18.0, 20.0, t.icon, t)].spacing(10).align_y(iced::Alignment::Center), 20.0, t),
         ].spacing(20);
         let search = |hint, value: &'static str, t: &Tokens| row![glyph("󰍉", 22.0, 28.0, t.focus, t), search_field(hint, value, "field".into(), |_| 0, 0, t)].spacing(10).align_y(iced::Alignment::Center);
         let key = |key: &'static str, name: &'static str| row![keycap(text(key).size(12).font(t.mono), t), label(name, 13.0, Weight::Normal, t.muted, t)].spacing(5).align_y(iced::Alignment::Center);

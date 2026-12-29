@@ -1,22 +1,24 @@
 # Design of the Rust shell
 
-Dark graphite in the spirit of macOS: grouped cards, one blue accent, ordinary sliders. The user picked it from four pictures on 2026-12-28
-(`.impeccable/mocks/decision/usual.png`). Rejected before: a dark plate with some transparency, liquid glass, blocks of solid colour on black.
+Clear dark glass in the spirit of macOS: the edge of a pane bends what is behind it, white means "on". The user brought two pictures
+(Yadokari, a dock for Windows 11) and picked this variant of three on 2026-12-29 (`.impeccable/mocks/glass/2-clear-dense.png`); the control
+center keeps a ground of its own under the capsules, at their request. Before it: graphite cards with a blue accent.
 Mode: Operate. A panel is opened for a second or two, dozens of times a day: the answer first, the control under the pointer.
 
 ## The look
 
-- **Ground:** graphite `glass` #1D1E21 as tinted glass, 0.72 in the bar and 0.78 in panels, over what the compositor blurs. The user asked
-  for this depth on top of the picked look (2026-12-28). It is lit from above: a little lighter at the top, a shine on the upper edge, a 1 px `rim`.
-- **Blur** is the compositor's (ext-background-effect-v1): `island` and `panel` tell their shape with `softbuffer::blur_behind` in every frame.
-  Where it cannot blur, the desktop shows through sharp: set both opacities to 1 there.
+- **Ground:** `glass` #121215 at 0.42 in the bar and in panels: clear. Windows of programs are denser, 0.70, so that long text reads.
+- **The glass itself** is the compositor's (`~/soft/driftwm`, `src/shaders/glass.glsl`, `install-glass.sh`): blur, the bent edge, the light on it from
+  the top left, more saturation, and bright backdrops held back, so white text reads over a white page. `island` and `panel` tell their shape with
+  `softbuffer::blur_behind` in every frame. Another compositor gives a flat blur: use about 0.75 there, and 1 where it cannot blur.
 - **Shadow:** `shadowed`, put under every page in `App::placed`. Popups and the OSD have none, their surfaces end where they do.
   No iced shadows: they are computed pixel by pixel in every frame.
 - **Text on glass** has to read over a white window too: secondary text is lighter than it would be on an opaque ground.
 - **Card:** `block(content, t)` or a pressable with `Look::card` and `BLOCK` corners. All cards are neutral: a card is never filled to say "on".
-- **One accent**, #3F86F7; `accent = "wallpaper"` in the config takes the hue of the wallpaper. `accent` is for amounts and the disc of a tile
-  that is on; `accent_fill` is a deeper tone, on which white text keeps 4.5:1: buttons, the picked segment, workspace and day, own messages.
-- **Icons are grey.** `warning` and `critical` are the only other colours, and only for trouble. Lists of iCloud and avatars keep their own.
+- **White is the accent:** `accent` for amounts and the disc of a tile that is on, `accent_fill` for buttons, the picked segment, workspace and day,
+  own messages; `ink` on them is dark. A picked row of a list is `selected`, a lighter glass, not white. A colour in the config, or `accent = "wallpaper"`,
+  tints all of it and turns `ink` white; white text keeps 4.5:1 on it.
+- **Icons are white.** `warning` and `critical` are the only other colours, and only for trouble. Lists of iCloud and avatars keep their own.
 
 ## Rules
 
@@ -31,7 +33,7 @@ Mode: Operate. A panel is opened for a second or two, dozens of times a day: the
 5. **Sizes:** `size::AMOUNT` 32, `TITLE` 15, `BODY` 13, `SMALL` 12, nothing smaller. Weight and colour make the hierarchy: Semibold `fg`, Normal `fg`,
    Normal `muted`; `faint` for what is over or repeats in every row. Numbers that change are `digits`, so they do not jump.
 6. **Space:** 4, 8, 12, 16, 24. Within a group 2 to 4 between rows, 8 between blocks. Panel padding 12, text starts 10 further (rows have
-   that padding themselves, so a hovered row reaches past its text). Corners are concentric: panel 18, card 12, control 8.
+   that padding themselves, so a hovered row reaches past its text). Corners are concentric: panel 28, card 18, control 8; tiles, the bar and its slots are capsules.
 7. **Targets** are at least 32 px high, rows 38 or more. The whole row is the target. A second action in a row is its own 28 to 32 px button.
 8. **Every control has all its states:** rest, hover, pressed, focus ring, disabled, busy, failed. Busy keeps its place and says what is going
    on ("Connecting…"); an error stands next to what failed, says what to do, and stays until the next try. `None` in the world is "…", never 0.
@@ -47,8 +49,8 @@ Width: control center 400, notifications 400, calendar 320, monitor 400, Claude 
 
 ## Panels
 
-- **Control center, home.** Four tiles, two in a row: Wi-Fi, Bluetooth, iPhone, Mirroring. Then what plays (only when something does). Then one card
-  with Sound and Display (none without a backlight): name, what is in use, slider, value. Below, one wide tile: Focus with
+- **Control center, home.** Four tiles, two in a row: Wi-Fi, Bluetooth, iPhone, Mirroring. Then what plays (only when something does). Then a card
+  for Display (none without a backlight) and one for Sound: name, what is in use, slider, value. Below, one wide tile: Focus with
   the state of notifications. In a tile the disc switches, the rest opens the section. A tile that is on has a disc of the accent.
 - **Sections** have one header (back, title). First what is in use, then the rest of the list, settings last.
 - **Sound:** output slider (to 150 %, mark at 100) with a mute button before it and the value after it, its devices under it; the same for input.
@@ -72,3 +74,12 @@ Width: control center 400, notifications 400, calendar 320, monitor 400, Claude 
 Build from `shell_ui`: `page_header`, `heading`, `list_row`, `button`, `icon_button`, `switch`, `slider`, `segmented`, `text_field`, `meter`,
 `graph`, `columns`, `note`, `separator`, `scroll`, `hint`, `picture`, `panel`, `shadowed`, `block`, `label`, `line`, `line_end`, `digits`, `glyph`, `pressable`, `glide`.
 A missing piece used by two panels goes into the kit; used by one, it stays in the feature. No colour literals outside `theme`.
+
+## Other programs
+
+The same numbers, each in its own file: corners 18, a 1 px white edge, tint #161619 at 0.70.
+
+- driftwm: `[decorations]` and `[effects]` of `~/.config/driftwm/config.toml`; blur rules for Discord and AyuGram, which do not ask for it.
+- foot: `~/.config/foot/contrast.ini`. GTK: `~/.config/gtk-4.0/gtk.css` (glass) and `gtk-3.0/gtk.css` (colours only, GTK 3 has no translucent windows).
+- Discord: `../themes/discord/phoenix/fabric.theme.css`; its filled buttons stay blue, their labels are white. AyuGram: `~/.config/ayugram/theme.ini`.
+- Chromium and other programs that paint an opaque window get the corners, the edge and the shadow only.

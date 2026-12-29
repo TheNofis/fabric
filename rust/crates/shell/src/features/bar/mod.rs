@@ -4,10 +4,12 @@
 use crate::{feature::{Action, Cx, Effect, Feature, Page}, icon};
 use iced::{Alignment, Element, Length, Padding, alignment::Horizontal, font::Weight, widget::{container, row, stack}};
 use shell_core::services::{audio, battery, claude::Severity, compositor, mirror::Mirror, phone::Link, route::Kind, tray};
-use shell_ui::{Pressable, Tokens, digits, glide, glyph, island, label, pill, pressable, pressable::Look, theme::CONTROL};
+use shell_ui::{Pressable, Tokens, digits, glide, glyph, island, label, pill, pressable, pressable::Look};
 
 /// Every control of the bar is this high, with the same air around it in its island.
 const SLOT: f32 = 28.0;
+/// Slots are capsules in a capsule.
+const ROUND: f32 = SLOT / 2.0;
 /// Past this the temperature is an alert.
 const HOT: u32 = 80;
 
@@ -65,7 +67,7 @@ fn inset(compact: bool) -> f32 {
 fn slot<'a>(content: impl Into<Element<'a, Message>>, page: Page, cx: Cx<'a>, compact: bool) -> Pressable<'a, Message> {
     let t = cx.tokens;
     let open = cx.open.is(&page) && cx.open.output == cx.output.name;
-    let look = Look { rest: if open { t.selected } else { iced::Color::TRANSPARENT }, ..Look::quiet(t, CONTROL) };
+    let look = Look { rest: if open { t.selected } else { iced::Color::TRANSPARENT }, ..Look::quiet(t, ROUND) };
     pressable(container(content).center_y(SLOT).padding([0.0, inset(compact)]), look, t).on_press_at(move |bounds| Message::Toggle { page: page.clone(), at: bounds.x })
 }
 
@@ -127,15 +129,15 @@ fn workspaces<'a>(cx: Cx<'a>, compact: bool) -> Element<'a, Message> {
     let focused = mine.iter().position(|w| w.focused);
     let buttons = mine.into_iter().map(|w| {
         let (weight, color) = if w.focused { (Weight::Bold, t.ink) } else { (Weight::Medium, if w.visible { t.fg } else { t.muted }) };
-        let look = if w.urgent { Look { rest: t.critical_fill, ..Look::quiet(t, CONTROL) } } else { Look::quiet(t, CONTROL) };
+        let look = if w.urgent { Look { rest: t.critical_fill, ..Look::quiet(t, ROUND) } } else { Look::quiet(t, ROUND) };
         let named = w.name.parse::<i32>().is_err();
         let name = if w.name.chars().count() > 10 { format!("{}…", w.name.chars().take(9).collect::<String>()) } else { w.name.clone() };
         let name = container(label(name, 13.0, weight, color, t)).center_y(SLOT).align_x(Horizontal::Center).padding([0, if named { 10 } else { 0 }]);
         let name = if named { name } else { name.width(if compact { 26 } else { 32 }) };
         pressable(name, look, t).on_press(Message::Workspace(w.id)).into()
     });
-    let row = glide(buttons.collect(), focused, t.accent_fill, CONTROL).spacing(if compact { 0.0 } else { 2.0 });
-    let scrollable = pressable(row, Look { hover: iced::Color::TRANSPARENT, pressed: iced::Color::TRANSPARENT, ..Look::quiet(t, CONTROL) }, t)
+    let row = glide(buttons.collect(), focused, t.accent_fill, ROUND).spacing(if compact { 0.0 } else { 2.0 });
+    let scrollable = pressable(row, Look { hover: iced::Color::TRANSPARENT, pressed: iced::Color::TRANSPARENT, ..Look::quiet(t, ROUND) }, t)
         .on_scroll(Message::Cycle).skip_focus();
     island(scrollable, 4.0, t)
 }
@@ -148,7 +150,7 @@ fn right<'a>(cx: Cx<'a>, compact: bool) -> Element<'a, Message> {
     if !items.is_empty() {
         let icons = items.iter().map(|item| {
             let menu = |bounds: iced::Rectangle| Message::Toggle { page: Page::TrayMenu(item.key.clone()), at: bounds.x };
-            let button = pressable(container(icon::view(&item.icon, 20.0, 20.0, t.icon, t)).center_y(SLOT).padding([0, if compact { 4 } else { 6 }]), Look::quiet(t, CONTROL), t)
+            let button = pressable(container(icon::view(&item.icon, 20.0, 20.0, t.icon, t)).center_y(SLOT).padding([0, if compact { 4 } else { 6 }]), Look::quiet(t, ROUND), t)
                 .on_right_at(menu)
                 .on_middle(Message::Tray(tray::Command::SecondaryActivate(item.key.clone())))
                 .on_scroll(|up| Message::Tray(tray::Command::Scroll { key: item.key.clone(), up }));
@@ -161,7 +163,7 @@ fn right<'a>(cx: Cx<'a>, compact: bool) -> Element<'a, Message> {
     let caps = world.keyboard.is_some_and(|k| k.caps);
     if layout.is_some() || caps {
         let name = layout.map(|name| label(name.to_uppercase(), 13.0, Weight::Medium, t.fg, t));
-        let badge = caps.then(|| pill(label(if compact { "⇪" } else { "CAPS" }, 11.0, Weight::Bold, t.ink, t), t.info));
+        let badge = caps.then(|| pill(label(if compact { "⇪" } else { "CAPS" }, 11.0, Weight::Bold, t.ink, t), t.accent_fill));
         parts = parts.push(row![glyph("󰌌", 18.0, 20.0, t.icon, t)].push(name).push(badge).spacing(7).align_y(Alignment::Center));
     }
 

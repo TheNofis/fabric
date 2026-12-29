@@ -24,10 +24,10 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            accent: Accent::Fixed(Rgb(0x3F, 0x86, 0xF7)),
-            glass: Rgb(0x1D, 0x1E, 0x21),
-            bar_opacity: Opacity(0.72),
-            panel_opacity: Opacity(0.78),
+            accent: Accent::Fixed(Rgb(0xFF, 0xFF, 0xFF)),
+            glass: Rgb(0x12, 0x12, 0x15),
+            bar_opacity: Opacity(0.42),
+            panel_opacity: Opacity(0.42),
             font: "Inter".into(),
         }
     }

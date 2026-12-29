@@ -3,7 +3,7 @@
 use crate::{Element, Pressable, Tokens, motion::Tween, pressable, pressable::{GAP, Look}};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Renderer as _, Shell, Widget, layout, mouse, renderer};
-use iced::{Border, Event, Length, Rectangle, Renderer, Size, Theme, window};
+use iced::{Border, Color, Event, Length, Rectangle, Renderer, Size, Theme, window};
 
 const TRACK: Size = Size::new(36.0, 20.0);
 const INSET: f32 = 2.0;
@@ -17,7 +17,7 @@ pub fn switch<'a, M: Clone + 'a>(on: bool, message: Option<M>, t: &Tokens) -> El
     if let Some(message) = message {
         track = track.on_press(message);
     }
-    Pressable { reach, gap: GAP, ink: Some(t.ink), ..track }.into()
+    Pressable { reach, gap: GAP, ink: Some(if on { t.ink } else { Color::WHITE }), ..track }.into()
 }
 
 struct Knob {

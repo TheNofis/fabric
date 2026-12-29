@@ -6,8 +6,8 @@ use iced::{Color, Font, color};
 use std::time::Duration;
 
 /// The corners of a panel, and of the blocks inside its padding.
-pub const PANEL: f32 = 18.0;
-pub const BLOCK: f32 = 12.0;
+pub const PANEL: f32 = 28.0;
+pub const BLOCK: f32 = 18.0;
 /// Buttons, fields, rows, slots of the bar.
 pub const CONTROL: f32 = 8.0;
 pub const BAR_HEIGHT: f32 = 48.0;
@@ -26,7 +26,7 @@ pub struct Tokens {
     pub bar: Color,
     /// Panels, tooltips.
     pub surface: Color,
-    /// Text on `accent_fill`, `critical_fill` and `info`, icons on `accent`.
+    /// Text on `accent_fill`, icons on `accent`: dark on white, white on a colour.
     pub ink: Color,
     pub fg: Color,
     pub muted: Color,
@@ -45,7 +45,6 @@ pub struct Tokens {
     pub critical: Color,
     pub critical_fill: Color,
     pub warning: Color,
-    pub info: Color,
     pub card: Color,
     pub card_hover: Color,
     pub card_border: Color,
@@ -76,30 +75,29 @@ impl Tokens {
             display: Font::with_name("Inter Display"),
             bar: glass.scale_alpha(bar_opacity),
             surface: glass.scale_alpha(panel_opacity),
-            ink: white,
-            fg: color!(0xF1F1F3),
-            muted: color!(0xB9BCC3),
-            hint: color!(0xA9ACB4),
-            faint: color!(0xA9ACB4),
-            icon: color!(0xD0D2D7),
-            focus: color!(0x639EFB),
-            accent: color!(0x3F86F7),
-            accent_text: color!(0x84B3FC),
-            accent_fill: color!(0x1B6AE8),
-            accent_fill_hover: color!(0x2571E9),
-            accent_fill_active: color!(0x145BCC),
-            critical: color!(0xFF8A80),
+            ink: color!(0x1C1C1E),
+            fg: white,
+            muted: white.scale_alpha(0.76),
+            hint: white.scale_alpha(0.68),
+            faint: white.scale_alpha(0.68),
+            icon: white.scale_alpha(0.92),
+            focus: white,
+            accent: white.scale_alpha(0.95),
+            accent_text: white,
+            accent_fill: white.scale_alpha(0.95),
+            accent_fill_hover: white.scale_alpha(0.86),
+            accent_fill_active: white.scale_alpha(0.72),
+            critical: color!(0xFF9F97),
             critical_fill: color!(0xD5333A),
             warning: color!(0xFFB454),
-            info: color!(0x1B6AE8),
-            card: white.scale_alpha(0.05),
-            card_hover: white.scale_alpha(0.09),
-            card_border: white.scale_alpha(0.09),
-            selected: white.scale_alpha(0.09),
-            hover: white.scale_alpha(0.08),
-            pressed: white.scale_alpha(0.03),
-            track: white.scale_alpha(0.12),
-            rim: white.scale_alpha(0.10),
+            card: white.scale_alpha(0.08),
+            card_hover: white.scale_alpha(0.13),
+            card_border: white.scale_alpha(0.12),
+            selected: white.scale_alpha(0.14),
+            hover: white.scale_alpha(0.11),
+            pressed: white.scale_alpha(0.05),
+            track: white.scale_alpha(0.20),
+            rim: white.scale_alpha(0.14),
         }
     }
     /// For what stands on `accent_fill`.

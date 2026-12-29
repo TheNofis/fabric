@@ -39,7 +39,7 @@ impl Feature for TrayMenu {
             Some(item) => rows.push(container(label(format!("{}: no menu", item.title), 13.0, Weight::Normal, cx.tokens.muted, cx.tokens)).padding(8).into()),
             None => rows.push(container(label("This app has quit", 13.0, Weight::Normal, cx.tokens.muted, cx.tokens)).padding(8).into()),
         }
-        panel(scrollable(column(rows).width(260)), shell_ui::theme::PANEL, 6.0, cx.tokens)
+        panel(scrollable(column(rows).width(260)), shell_ui::theme::BLOCK, 6.0, cx.tokens)
     }
 }
 

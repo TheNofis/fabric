@@ -68,7 +68,7 @@ impl<M> Widget<M, Theme, Renderer> for Glass {
 /// A 36 px part of the bar.
 pub fn island<'a, M: 'a>(content: impl Into<Element<'a, M>>, padding: f32, t: &Tokens) -> Element<'a, M> {
     let content = container(content).center_y(36).padding(Padding::ZERO.horizontal(padding));
-    on_glass(content, Glass { fill: t.bar, rim: t.rim, radius: 11.0 })
+    on_glass(content, Glass { fill: t.bar, rim: t.rim, radius: 18.0 })
 }
 
 /// The ground of a panel.

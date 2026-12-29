@@ -193,7 +193,9 @@ impl<M> Widget<M, Theme, Renderer> for Slider<'_, M> {
             // under the thumb it does not show: the value stands on it
             paint(renderer, tick(self.place(mark, bounds), track), 1.0, t.muted.into());
         }
-        paint(renderer, thumb, THUMB / 2.0, Color::WHITE.into());
+        if lit || state.focus.on {
+            paint(renderer, thumb, THUMB / 2.0, Color::WHITE.into());
+        }
         state.focus.draw(renderer, thumb, GAP, THUMB / 2.0, t.focus);
     }
 }

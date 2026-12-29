@@ -199,10 +199,10 @@ fn desired(outputs: &[Output], open: &Open) -> BTreeSet<Surface>
 primary = "DP-1"            # имя выхода, не модель
 
 [theme]
-accent = "#3F86F7"          # или "wallpaper": оттенок обоев
-glass = "#1D1E21"           # фон бара и панелей
-bar_opacity = 0.72          # меньше 1: фон просвечивает, композитор его размывает
-panel_opacity = 0.78
+accent = "#FFFFFF"          # белый, цвет или "wallpaper": оттенок обоев
+glass = "#121215"           # фон бара и панелей
+bar_opacity = 0.42          # меньше 1: фон просвечивает, композитор его размывает
+panel_opacity = 0.42
 font = "Inter"
 ```
 

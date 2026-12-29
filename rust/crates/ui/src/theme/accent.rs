@@ -37,6 +37,7 @@ impl Tokens {
         let tone = |(saturation, luminance)| tone(hue, saturation, luminance);
         let focus = tone(FOCUS);
         Self {
+            ink: Color::WHITE,
             accent: tone(ACCENT),
             accent_text: tone(ACCENT_TEXT),
             focus,
@@ -114,11 +115,12 @@ mod tests {
         let base = Tokens::new(iced::Font::DEFAULT, Color::BLACK, 0.5, 0.7);
         for step in 0..=360 {
             let t = base.with_hue(step as f32 / 360.0);
-            for fill in [t.accent_fill, t.accent_fill_hover, t.accent_fill_active, t.critical_fill, t.info, base.accent_fill, base.accent_fill_hover] {
+            for fill in [t.accent_fill, t.accent_fill_hover, t.accent_fill_active, t.critical_fill] {
                 assert!(t.ink.relative_contrast(fill) >= 4.5, "{step} degrees");
             }
             assert!(t.ink.relative_contrast(t.accent) >= 3.0, "an icon on a disc, {step} degrees");
         }
+        assert!(base.ink.relative_contrast(base.accent_fill) >= 4.5);
     }
 
     #[test]

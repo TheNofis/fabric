@@ -4,7 +4,7 @@ use super::{Section, brightness_icon, volume_icon};
 use crate::feature::{Action, Cx, Effect, Feature, Page};
 use iced::{Alignment::Center, Color, Element, Length::Fill, Task, font::Weight, widget::{column, container, row}};
 use shell_core::{Update, services::{audio, bluetooth, display, mirror::{self, Mirror}, network, notifications, phone::{self, Link}, player::{self, Track}, route}};
-use shell_ui::{Cover, Slider, Tokens, block, digits, glyph, hint, icon_button, label, line, line_end, note, picture, pressable, pressable::Look, separator, slider, theme::{BLOCK, CONTROL, size}};
+use shell_ui::{Cover, Slider, Tokens, block, digits, glyph, hint, icon_button, label, line, line_end, note, picture, pressable, pressable::Look, slider, theme::{CONTROL, size}};
 use std::path::PathBuf;
 
 const GAP: f32 = 8.0;
@@ -129,14 +129,14 @@ impl<'a> Tile<'a> {
     fn view(self, t: &Tokens) -> Element<'a, Message> {
         let disc_look = if self.on { Look { rest: t.accent, hover: t.accent_fill_hover, pressed: t.accent_fill_active, radius: 999.0 } } else { Look { rest: t.track, hover: t.track.scale_alpha(1.6), pressed: t.pressed, radius: 999.0 } };
         let color = if self.on { t.ink } else if self.switch.is_some() { t.icon } else { t.faint };
-        let disc = pressable(container(glyph(self.icon, 17.0, 20.0, color, t)).center(32), disc_look, t);
+        let disc = pressable(container(glyph(self.icon, 17.0, 20.0, color, t)).center(36), disc_look, t);
         let words = column![line(self.title, size::BODY, Weight::Semibold, t.fg, t), line(self.detail, size::SMALL, Weight::Normal, self.tone, t)].spacing(2).width(Fill);
         let (disc, press, chevron) = match self.section {
             Some(section) => (match self.switch { Some(switch) => disc.on_press(switch), None => disc }, Some(section), self.wide.then(|| glyph("󰅂", 16.0, 16.0, t.muted, t))),
             None => (disc, self.switch, None),
         };
         let content = row![hint(disc, self.hint, t), words].push(chevron).spacing(10).align_y(Center);
-        let tile = pressable(container(content).width(Fill), Look::card(t, BLOCK), t).padding([11, 12]);
+        let tile = pressable(container(content).width(Fill), Look::card(t, 999.0), t).padding([10, 11]);
         match press { Some(message) => tile.on_press(message), None => tile }.into()
     }
 }
@@ -262,10 +262,10 @@ fn failures(cx: Cx<'_>) -> Vec<String> {
     failures
 }
 
-/// What is set by hand, on one card.
+/// What is set by hand, a card for each.
 fn amounts<'a>(cx: Cx<'a>) -> Element<'a, Message> {
-    let brightness = brightness(cx).map(|amount| column![container(separator(cx.tokens)).padding([10, 0]), amount]);
-    block(column![volume(cx)].push(brightness), cx.tokens)
+    let card = |amount| block(amount, cx.tokens);
+    column![].push(brightness(cx).map(card)).push(card(volume(cx))).spacing(GAP).into()
 }
 
 fn volume<'a>(cx: Cx<'a>) -> Element<'a, Message> {
